@@ -1,3 +1,0 @@
-kind: Security Fixes
-body: Update project dependencies, including fixes for cross-spawn, glob, minimatch and semver advisories.
-time: 2026-12-16T16:02:46.000000-06:00
