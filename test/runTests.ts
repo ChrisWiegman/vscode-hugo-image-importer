@@ -1,3 +1,4 @@
+import * as fs from "fs";
 import * as path from "path";
 import { runTests } from "@vscode/test-electron";
 
@@ -12,7 +13,22 @@ async function main(): Promise<void> {
 	const extensionDevelopmentPath = path.resolve(__dirname, "../../");
 	const extensionTestsPath = path.resolve(__dirname, "./suite/index");
 
-	await runTests({ extensionDevelopmentPath, extensionTestsPath });
+	// VS Code's built-in AI chat extension emits a url.parse() deprecation warning
+	// in the extension host; it is not needed for these tests, so turn it off.
+	const userDataDir = path.resolve(extensionDevelopmentPath, ".vscode-test/user-data");
+	const settingsDir = path.join(userDataDir, "User");
+
+	fs.mkdirSync(settingsDir, { recursive: true });
+	fs.writeFileSync(
+		path.join(settingsDir, "settings.json"),
+		JSON.stringify({ "chat.disableAIFeatures": true }, null, "\t"),
+	);
+
+	await runTests({
+		extensionDevelopmentPath,
+		extensionTestsPath,
+		launchArgs: [`--user-data-dir=${userDataDir}`],
+	});
 }
 
 main().catch((err: unknown) => {
