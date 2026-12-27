@@ -370,6 +370,43 @@ describe("insertImageAtLine — position routing", () => {
 });
 
 describe("insertImageAtLine — frontmatter shapes", () => {
+	const add = (frontmatter: string, key = "images") =>
+		insertImageAtLine(`---\n${frontmatter}\n---\n\nBody.`, "/b.png", 1, "", key);
+	const page = (frontmatter: string) => `---\n${frontmatter}\n---\n\nBody.`;
+	const inBody = (frontmatter: string) => `${page(frontmatter)}\n\n![](/b.png)\n`;
+
+	const updated: Array<[string, string, string]> = [
+		["inline array", "images: [\"/a.png\"]", "images: [\"/a.png\", \"/b.png\"]"],
+		["empty inline array", "images: []", "images: [\"/b.png\"]"],
+		["inline array with comment", "images: [/a.png] # hero", "images: [/a.png, \"/b.png\"] # hero"],
+		["empty string", "images: \"\"", "images: \"/b.png\""],
+		["unindented list", "images:\n- /a.png\ntitle: x", "images:\n- /a.png\n- /b.png\ntitle: x"],
+		["unindented placeholder", "images:\n-\ntitle: x", "images:\n- /b.png\ntitle: x"],
+		["list of maps", "images:\n  - src: /a.png\n    alt: x", "images:\n  - src: /a.png\n    alt: x\n  - /b.png"],
+		["comment after key", "images: # hero", "images: # hero\n  - /b.png"],
+		["comment before next key", "images:\n  - /a.png\n\n# next\ntitle: x", "images:\n  - /a.png\n  - /b.png\n\n# next\ntitle: x"],
+	];
+
+	for (const [name, before, after] of updated) {
+		it(`updates: ${name}`, () => assert.strictEqual(add(before), page(after)));
+	}
+
+	const untouched: Array<[string, string]> = [
+		["existing scalar", "images: /a.png"],
+		["nested map", "images:\n  image: /a.png"],
+		["array spanning lines", "images: [\n  /a.png\n]"],
+		["key that only shares a prefix", "images:foo: x"],
+	];
+
+	for (const [name, before] of untouched) {
+		it(`falls back to the body: ${name}`, () => assert.strictEqual(add(before), inBody(before)));
+	}
+
+	it("quotes paths that are not plain YAML", () => {
+		const result = insertImageAtLine(page("images:"), "/my photo: 1.png", 1);
+		assert.ok(result.includes("  - \"/my photo: 1.png\""), result);
+	});
+
 	it("does not mistake a longer dash line for the closing delimiter", () => {
 		const doc = "---\ntitle: x\n----\nimages:\n---\nBody.";
 		assert.strictEqual(insertImageAtLine(doc, "/b.png", 3), "---\ntitle: x\n----\nimages:\n  - /b.png\n---\nBody.");

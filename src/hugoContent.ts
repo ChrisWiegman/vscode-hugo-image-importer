@@ -128,19 +128,76 @@ function addToFrontmatter(format: Frontmatter["format"], block: string[], urlPat
 }
 
 function addToYaml(block: string[], urlPath: string, key: string): string[] | undefined {
-	const text = block.join("\n");
-	const keyPattern = new RegExp(`^(${escapeRegExp(key)}:)((?:\\n[ \\t]+-[^\\n]*)*)`, "m");
+	const prefix = `${key}:`;
+	const keyLine = block.findIndex((line) => line.startsWith(prefix) && /^(\s|$)/.test(line.slice(prefix.length)));
 
-	if (!keyPattern.test(text)) return undefined;
+	if (keyLine === -1) return undefined;
 
-	return text.replace(keyPattern, (_: string, prefix: string, list: string) => {
-		const existingLines = list.split("\n").filter((line) => /^[ \t]+-\s*\S/.test(line));
-		const indent = existingLines[0]?.match(/^([ \t]+)/)?.[1] ?? "  ";
+	const value = block[keyLine].slice(prefix.length);
 
-		return [prefix, ...existingLines, `${indent}- ${urlPath}`].join("\n");
-	}).split("\n");
+	if (!isBlankOrComment(value)) {
+		const updated = addToInlineValue(value, urlPath);
+
+		return updated === undefined ? undefined : block.with(keyLine, `${prefix}${updated}`);
+	}
+
+	return addToYamlList(block, keyLine, yamlScalar(urlPath));
 }
 
-function escapeRegExp(str: string): string {
-	return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function addToYamlList(block: string[], keyLine: number, item: string): string[] | undefined {
+	// The key's value runs until the next top-level key. List items may legally sit at column 0.
+	let end = keyLine + 1;
+
+	while (end < block.length && (isBlankOrComment(block[end]) || /^(\s|-(\s|$))/.test(block[end]))) end++;
+
+	// Leave trailing blank lines and comments with whatever follows them
+	while (end > keyLine + 1 && isBlankOrComment(block[end - 1])) end--;
+
+	const firstItem = block.slice(keyLine + 1, end).find((line) => !isBlankOrComment(line));
+
+	if (firstItem === undefined) return block.toSpliced(keyLine + 1, 0, `  - ${item}`);
+
+	const indent = firstItem.match(/^(\s*)-(\s|$)/)?.[1];
+
+	// A nested map, e.g. "cover:" with an "image:" beneath it
+	if (indent === undefined) return undefined;
+
+	const entry = `${indent}- ${item}`;
+
+	for (let i = keyLine + 1; i < end; i++) {
+		const isPlaceholder = block[i].startsWith(`${indent}-`) && /^\s*-\s*(""|'')?\s*$/.test(block[i]);
+		const hasNestedValue = i + 1 < end && leadingWhitespace(block[i + 1]).length > indent.length;
+
+		if (isPlaceholder && !hasNestedValue) return block.with(i, entry);
+	}
+
+	return block.toSpliced(end, 0, entry);
+}
+
+/** Handles `[...]` arrays and empty strings on one line. */
+function addToInlineValue(value: string, urlPath: string): string | undefined {
+	const quoted = JSON.stringify(urlPath);
+	const array = value.match(/^\s*\[(.*)\](\s*(?:#[^\]]*)?)$/);
+
+	if (array) {
+		const existing = array[1].trim().replace(/\s*,$/, "");
+
+		return ` [${existing ? `${existing}, ` : ""}${quoted}]${array[2]}`;
+	}
+
+	const empty = value.match(/^\s*(?:""|'')(\s*(?:#.*)?)$/);
+
+	return empty ? ` ${quoted}${empty[1]}` : undefined;
+}
+
+function yamlScalar(value: string): string {
+	return /^[\w/][\w./-]*$/.test(value) ? value : JSON.stringify(value);
+}
+
+function isBlankOrComment(text: string): boolean {
+	return /^\s*(#|$)/.test(text);
+}
+
+function leadingWhitespace(line: string): string {
+	return line.match(/^\s*/)?.[0] ?? "";
 }

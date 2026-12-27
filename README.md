@@ -59,7 +59,9 @@ images:
 ---
 ```
 
-If the frontmatter has no `images:` key, the image falls through to a `![]()` tag in the body instead.
+If the frontmatter has no `images:` key, the image falls through to a `![]()` tag at the end of the body instead.
+
+Inline arrays (`images: ["/a.png"]`) work too. The image also falls through to the body when the key already holds a single value (`image: /a.png`), or a nested map, and for TOML and JSON frontmatter, so existing frontmatter is never overwritten.
 
 ### Drop in the body → inline markdown tag
 
