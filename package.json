@@ -76,7 +76,7 @@
 		"timeout": 5000
 	},
 	"overrides": {
-		"diff": "^9.0.0",
+		"diff": "^10.0.1",
 		"glob": "^15.0.16",
 		"minimatch": "^11.0.28",
 		"serialize-javascript": "^7.1.6",
