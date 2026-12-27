@@ -69,7 +69,7 @@ suite("Drop provider", () => {
 	test("writes nothing until the edit is applied", async () => {
 		const doc = await openPost("Body.\n");
 		const edit = await provide(doc, 0, uriList(writeImage(sourceDir, "a.png")));
-		assert.ok(edit, "Expected a drop edit");
+		assert.strictEqual(edit?.title, "Import as Hugo image");
 		assert.ok(!fs.existsSync(path.join(root, "assets")));
 	});
 

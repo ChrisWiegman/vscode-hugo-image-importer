@@ -5,6 +5,8 @@ import { insertImagesAtLine, isSupportedImageExtension, sanitizeFilename, urlFro
 const HUGO_CONFIG_FILES = ["hugo", "config", "config/_default/hugo", "config/_default/config"]
 	.flatMap((name) => ["toml", "yaml", "yml", "json"].map((ext) => `${name}.${ext}`));
 
+export const DROP_EDIT_KIND = vscode.DocumentDropOrPasteEditKind.Empty.append("hugo", "image");
+
 async function exists(uri: vscode.Uri): Promise<boolean> {
 	try {
 		await vscode.workspace.fs.stat(uri);
@@ -230,7 +232,7 @@ export class HugoImageDropProvider implements vscode.DocumentDropEditProvider {
 
 		addContentChange(edit, document, insertImagesAtLine(document.getText(), urls, position.line, frontmatterKey));
 
-		const dropEdit = new vscode.DocumentDropEdit("");
+		const dropEdit = new vscode.DocumentDropEdit("", "Import as Hugo image", DROP_EDIT_KIND);
 
 		dropEdit.additionalEdit = edit;
 
