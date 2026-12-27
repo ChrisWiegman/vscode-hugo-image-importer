@@ -37,26 +37,31 @@
 			"properties": {
 				"hugoImageImporter.imagesDir": {
 					"type": "string",
+					"scope": "resource",
 					"default": "assets/images",
 					"description": "Path to the Hugo images directory, relative to the workspace root. Supports both assets/ (Hugo Pipes) and static/ directories. Images are placed directly in this path or in a YYYY/MM/ subdirectory when organizeByDate is enabled. Ignored when usePageBundle is true."
 				},
 				"hugoImageImporter.organizeByDate": {
 					"type": "boolean",
+					"scope": "resource",
 					"default": true,
 					"description": "When true (default), images are placed in a YYYY/MM/ subdirectory beneath imagesDir. When false, images are placed directly in imagesDir. Ignored when usePageBundle is true."
 				},
 				"hugoImageImporter.usePageBundle": {
 					"type": "boolean",
+					"scope": "resource",
 					"default": false,
 					"description": "When true, the image is placed in the same directory as the markdown file (Hugo leaf bundle / page bundle mode) and referenced with a relative path. The imagesDir and organizeByDate settings are ignored."
 				},
 				"hugoImageImporter.frontmatterKey": {
 					"type": "string",
+					"scope": "resource",
 					"default": "images",
 					"description": "The YAML or TOML frontmatter key used for the featured/hero image array. Change to 'image', 'cover', 'thumbnail', etc. to match your theme's schema. Only used when dropping into the frontmatter."
 				},
 				"hugoImageImporter.copyInsteadOfMove": {
 					"type": "boolean",
+					"scope": "resource",
 					"default": true,
 					"description": "When true (default), the source image is copied to the destination. The original file is preserved in its source location. When false, the image is moved instead."
 				}
