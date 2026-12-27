@@ -1,6 +1,6 @@
 import * as path from "path";
 import * as vscode from "vscode";
-import { insertImageAtLine, isSupportedImageExtension, sanitizeFilename, urlFromImagesDir, urlFromPageBundle } from "./hugoContent";
+import { insertImagesAtLine, isSupportedImageExtension, sanitizeFilename, urlFromImagesDir, urlFromPageBundle } from "./hugoContent";
 
 const HUGO_CONFIG_FILES = [
 	"hugo.toml",
@@ -141,7 +141,6 @@ export class HugoImageDropProvider implements vscode.DocumentDropEditProvider {
 		const pendingImages = imageFiles.map((img) => ({
 			img,
 			sanitizedName: sanitizeFilename(img.name),
-			alt: "",
 		}));
 
 		let destDirUri: vscode.Uri;
@@ -172,9 +171,9 @@ export class HugoImageDropProvider implements vscode.DocumentDropEditProvider {
 			await vscode.workspace.fs.createDirectory(destDirUri);
 		}
 
-		const urlPaths: Array<{ url: string; alt: string }> = [];
+		const urlPaths: Array<{ url: string }> = [];
 
-		for (const { img, sanitizedName, alt } of pendingImages) {
+		for (const { img, sanitizedName } of pendingImages) {
 			const resolved = await resolveDestUri(destDirUri, sanitizedName);
 
 			if (!resolved) return undefined;
@@ -191,15 +190,11 @@ export class HugoImageDropProvider implements vscode.DocumentDropEditProvider {
 				url: usePageBundle
 					? urlFromPageBundle(finalName)
 					: urlFromImagesDir(imagesDir, finalName, subpath),
-				alt,
 			});
 		}
 
-		let content = document.getText();
-
-		for (const { url, alt } of urlPaths) {
-			content = insertImageAtLine(content, url, position.line, alt, frontmatterKey);
-		}
+		const urls = urlPaths.map(({ url }) => url);
+		const content = insertImagesAtLine(document.getText(), urls, position.line, frontmatterKey);
 
 		const workspaceEdit = new vscode.WorkspaceEdit();
 		const fullRange = new vscode.Range(

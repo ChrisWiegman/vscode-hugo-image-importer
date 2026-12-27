@@ -1,5 +1,5 @@
 import * as assert from "assert";
-import { appendMarkdown, insertAtBodyLine, insertImage, insertImageAtLine, isSupportedImageExtension, sanitizeFilename, urlFromImagesDir, urlFromPageBundle } from "../src/hugoContent";
+import { appendMarkdown, insertAtBodyLine, insertImage, insertImageAtLine, insertImagesAtLine, isSupportedImageExtension, sanitizeFilename, urlFromImagesDir, urlFromPageBundle } from "../src/hugoContent";
 
 describe("isSupportedImageExtension", () => {
 	it("accepts known image extensions", () => {
@@ -433,5 +433,18 @@ describe("insertImageAtLine — frontmatter shapes", () => {
 	it("never writes markdown into JSON frontmatter", () => {
 		const doc = "{\n  \"title\": \"x\"\n}\n\nBody.";
 		assert.strictEqual(insertImageAtLine(doc, "/b.png", 1), `${doc}\n\n![](/b.png)\n`);
+	});
+});
+
+describe("insertImagesAtLine", () => {
+	it("keeps the dropped order in the body", () => {
+		assert.strictEqual(insertImagesAtLine("One.\nTwo.", ["/a.png", "/b.png"], 1), "One.\n![](/a.png)\n![](/b.png)\nTwo.");
+	});
+
+	it("keeps the dropped order in the frontmatter", () => {
+		assert.strictEqual(
+			insertImagesAtLine("---\nimages:\n---\n", ["/a.png", "/b.png", "/c.png"], 2),
+			"---\nimages:\n  - /a.png\n  - /b.png\n  - /c.png\n---\n",
+		);
 	});
 });

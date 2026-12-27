@@ -101,6 +101,18 @@ export function insertImageAtLine(content: string, urlPath: string, dropLine: nu
 		: insertAtBodyLine(content, urlPath, dropLine, alt);
 }
 
+/** Inserts several images for a single drop, keeping them in the order given. */
+export function insertImagesAtLine(content: string, urlPaths: string[], dropLine: number, frontmatterKey = "images"): string {
+	const inFrontmatter = isInFrontmatter(content, dropLine);
+
+	return urlPaths.reduce(
+		(result, urlPath, i) => inFrontmatter
+			? insertImage(result, urlPath, "", frontmatterKey)
+			: insertAtBodyLine(result, urlPath, dropLine + i),
+		content,
+	);
+}
+
 /**
  * Adds the image to the frontmatter key, or appends a markdown tag to the body when the key is
  * missing or holds something an image cannot be added to without damaging it.
