@@ -11,7 +11,7 @@ A VS Code extension that streamlines adding images to Hugo content. Drag an imag
 
 ## Requirements
 
-The workspace must contain a Hugo configuration file (`hugo.toml`, `config.toml`, `hugo.yaml`, etc.) at the root or under `config/_default/`. The extension is a no-op outside Hugo sites.
+The workspace must contain a Hugo configuration file (`hugo` or `config`, as `.toml`, `.yaml`, `.yml` or `.json`) at the root or under `config/_default/`. The extension is a no-op outside Hugo sites.
 
 ## Supported formats
 

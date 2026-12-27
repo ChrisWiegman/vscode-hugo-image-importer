@@ -2,16 +2,8 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { insertImagesAtLine, isSupportedImageExtension, sanitizeFilename, urlFromImagesDir, urlFromPageBundle } from "./hugoContent";
 
-const HUGO_CONFIG_FILES = [
-	"hugo.toml",
-	"config.toml",
-	"hugo.yaml",
-	"hugo.yml",
-	"config.yaml",
-	"config.yml",
-	"config/_default/hugo.toml",
-	"config/_default/config.toml",
-];
+const HUGO_CONFIG_FILES = ["hugo", "config", "config/_default/hugo", "config/_default/config"]
+	.flatMap((name) => ["toml", "yaml", "yml", "json"].map((ext) => `${name}.${ext}`));
 
 async function exists(uri: vscode.Uri): Promise<boolean> {
 	try {
