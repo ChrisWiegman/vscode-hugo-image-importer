@@ -418,6 +418,13 @@ describe("insertImageAtLine — frontmatter shapes", () => {
 		assert.strictEqual(insertImageAtLine(doc, "/b.png", 5), "---\r\nimages:\r\n  - /a.png\r\n---\r\n\r\n![](/b.png)\r\nBody.");
 	});
 
+	it("updates a TOML array", () => {
+		assert.strictEqual(
+			insertImageAtLine("+++\nimages = [\"/a.png\"]\n+++\nBody.", "/b.png", 1),
+			"+++\nimages = [\"/a.png\", \"/b.png\"]\n+++\nBody.",
+		);
+	});
+
 	it("ignores a TOML key inside a table", () => {
 		const doc = "+++\n[params]\nimages = []\n+++\nBody.";
 		assert.strictEqual(insertImageAtLine(doc, "/b.png", 1), `${doc}\n\n![](/b.png)\n`);

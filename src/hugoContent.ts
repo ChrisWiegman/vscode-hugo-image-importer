@@ -124,6 +124,8 @@ export function insertImage(content: string, urlPath: string, alt = "", frontmat
 function addToFrontmatter(format: Frontmatter["format"], block: string[], urlPath: string, key: string): string[] | undefined {
 	if (format === "yaml") return addToYaml(block, urlPath, key);
 
+	if (format === "toml") return addToToml(block, urlPath, key);
+
 	return undefined;
 }
 
@@ -174,7 +176,24 @@ function addToYamlList(block: string[], keyLine: number, item: string): string[]
 	return block.toSpliced(end, 0, entry);
 }
 
-/** Handles `[...]` arrays and empty strings on one line. */
+function addToToml(block: string[], urlPath: string, key: string): string[] | undefined {
+	for (const [i, line] of block.entries()) {
+		// Keys after the first [table] header are no longer top-level
+		if (/^\s*\[/.test(line)) return undefined;
+
+		const match = line.match(/^(\s*([\w-]+)\s*=)(.*)$/);
+
+		if (match?.[2] !== key) continue;
+
+		const updated = addToInlineValue(match[3], urlPath);
+
+		return updated === undefined ? undefined : block.with(i, `${match[1]}${updated}`);
+	}
+
+	return undefined;
+}
+
+/** Handles `[...]` arrays and empty strings on one line, which YAML and TOML write the same way. */
 function addToInlineValue(value: string, urlPath: string): string | undefined {
 	const quoted = JSON.stringify(urlPath);
 	const array = value.match(/^\s*\[(.*)\](\s*(?:#[^\]]*)?)$/);

@@ -53,7 +53,7 @@
 				"hugoImageImporter.frontmatterKey": {
 					"type": "string",
 					"default": "images",
-					"description": "The YAML frontmatter key used for the featured/hero image array. Change to 'image', 'cover', 'thumbnail', etc. to match your theme's schema. Only used when dropping into the frontmatter."
+					"description": "The YAML or TOML frontmatter key used for the featured/hero image array. Change to 'image', 'cover', 'thumbnail', etc. to match your theme's schema. Only used when dropping into the frontmatter."
 				},
 				"hugoImageImporter.copyInsteadOfMove": {
 					"type": "boolean",
