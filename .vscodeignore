@@ -4,7 +4,8 @@
 .github/**
 .changes/**
 .changie.yaml
-biome.json
+eslint.config.mjs
+.npmrc
 Makefile
 tsconfig.json
 package-lock.json
