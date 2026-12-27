@@ -368,3 +368,26 @@ describe("insertImageAtLine — position routing", () => {
 		assert.ok(!result.includes("![]"));
 	});
 });
+
+describe("insertImageAtLine — frontmatter shapes", () => {
+	it("does not mistake a longer dash line for the closing delimiter", () => {
+		const doc = "---\ntitle: x\n----\nimages:\n---\nBody.";
+		assert.strictEqual(insertImageAtLine(doc, "/b.png", 3), "---\ntitle: x\n----\nimages:\n  - /b.png\n---\nBody.");
+	});
+
+	it("keeps CRLF line endings", () => {
+		const doc = "---\r\nimages:\r\n  - /a.png\r\n---\r\n\r\nBody.";
+		assert.strictEqual(insertImageAtLine(doc, "/b.png", 1), "---\r\nimages:\r\n  - /a.png\r\n  - /b.png\r\n---\r\n\r\nBody.");
+		assert.strictEqual(insertImageAtLine(doc, "/b.png", 5), "---\r\nimages:\r\n  - /a.png\r\n---\r\n\r\n![](/b.png)\r\nBody.");
+	});
+
+	it("ignores a TOML key inside a table", () => {
+		const doc = "+++\n[params]\nimages = []\n+++\nBody.";
+		assert.strictEqual(insertImageAtLine(doc, "/b.png", 1), `${doc}\n\n![](/b.png)\n`);
+	});
+
+	it("never writes markdown into JSON frontmatter", () => {
+		const doc = "{\n  \"title\": \"x\"\n}\n\nBody.";
+		assert.strictEqual(insertImageAtLine(doc, "/b.png", 1), `${doc}\n\n![](/b.png)\n`);
+	});
+});

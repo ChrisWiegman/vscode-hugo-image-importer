@@ -35,60 +35,110 @@ export function urlFromPageBundle(filename: string): string {
 	return filename;
 }
 
+interface Frontmatter {
+	format: "yaml" | "toml" | "json";
+	/** Index of the line holding the closing delimiter. */
+	endLine: number;
+}
+
+function detectEol(content: string): string {
+	return content.includes("\r\n") ? "\r\n" : "\n";
+}
+
+function findFrontmatter(lines: string[]): Frontmatter | undefined {
+	const first = lines[0].trimEnd();
+	let format: Frontmatter["format"];
+	let closing: string;
+
+	if (first === "---") {
+		format = "yaml";
+		closing = "---";
+	} else if (first === "+++") {
+		format = "toml";
+		closing = "+++";
+	} else if (/^\{(?!\{)/.test(first)) {
+		// "{{" would be a shortcode, not JSON
+		format = "json";
+		closing = "}";
+	} else {
+		return undefined;
+	}
+
+	const endLine = lines.findIndex((line, i) => i > 0 && line.trimEnd() === closing);
+
+	return endLine === -1 ? undefined : { format, endLine };
+}
+
+export function isInFrontmatter(content: string, line: number): boolean {
+	const frontmatter = findFrontmatter(content.split(/\r?\n/));
+
+	return frontmatter !== undefined && line <= frontmatter.endLine;
+}
+
+function markdownImage(urlPath: string, alt: string): string {
+	return `![${alt}](${urlPath})`;
+}
+
 export function appendMarkdown(content: string, urlPath: string, alt = ""): string {
-	return `${content.trimEnd()}\n\n![${alt}](${urlPath})\n`;
+	const eol = detectEol(content);
+
+	return `${content.trimEnd()}${eol}${eol}${markdownImage(urlPath, alt)}${eol}`;
 }
 
 export function insertAtBodyLine(content: string, urlPath: string, dropLine: number, alt = ""): string {
-	const lines = content.split("\n");
+	const eol = detectEol(content);
+	const lines = content.split(/\r?\n/);
 	const insertAt = Math.max(0, Math.min(dropLine, lines.length));
 
-	lines.splice(insertAt, 0, `![${alt}](${urlPath})`);
+	lines.splice(insertAt, 0, markdownImage(urlPath, alt));
 
-	return lines.join("\n");
+	return lines.join(eol);
 }
 
 export function insertImageAtLine(content: string, urlPath: string, dropLine: number, alt = "", frontmatterKey = "images"): string {
-	if (!content.startsWith("---\n")) return insertAtBodyLine(content, urlPath, dropLine, alt);
-
-	const fmEndIdx = content.indexOf("\n---", 4);
-
-	if (fmEndIdx === -1) return insertAtBodyLine(content, urlPath, dropLine, alt);
-
-	const fmEndLine = content.slice(0, fmEndIdx + 1).split("\n").length - 1;
-
-	if (dropLine > fmEndLine) return insertAtBodyLine(content, urlPath, dropLine, alt);
-
-	return insertImage(content, urlPath, alt, frontmatterKey);
+	return isInFrontmatter(content, dropLine)
+		? insertImage(content, urlPath, alt, frontmatterKey)
+		: insertAtBodyLine(content, urlPath, dropLine, alt);
 }
 
+/**
+ * Adds the image to the frontmatter key, or appends a markdown tag to the body when the key is
+ * missing or holds something an image cannot be added to without damaging it.
+ */
 export function insertImage(content: string, urlPath: string, alt = "", frontmatterKey = "images"): string {
-	const fmEnd = content.indexOf("\n---", 4);
+	const lines = content.split(/\r?\n/);
+	const frontmatter = findFrontmatter(lines);
 
-	if (!content.startsWith("---\n") || fmEnd === -1) {
-		return appendMarkdown(content, urlPath, alt);
+	if (frontmatter) {
+		const block = lines.slice(1, frontmatter.endLine);
+		const updated = addToFrontmatter(frontmatter.format, block, urlPath, frontmatterKey);
+
+		if (updated) {
+			return [lines[0], ...updated, ...lines.slice(frontmatter.endLine)].join(detectEol(content));
+		}
 	}
 
-	const frontmatter = content.slice(4, fmEnd);
-	const safeKey = frontmatterKey.replace(/[\r\n]/g, "");
-	const keyPattern = new RegExp(`^${escapeRegExp(safeKey)}:`, "m");
+	return appendMarkdown(content, urlPath, alt);
+}
 
-	if (!keyPattern.test(frontmatter)) {
-		return appendMarkdown(content, urlPath, alt);
-	}
+function addToFrontmatter(format: Frontmatter["format"], block: string[], urlPath: string, key: string): string[] | undefined {
+	if (format === "yaml") return addToYaml(block, urlPath, key);
 
-	const keyEscaped = escapeRegExp(safeKey);
+	return undefined;
+}
 
-	return content.replace(
-		new RegExp(`^(${keyEscaped}:)((?:\\n[ \\t]+-[^\\n]*)*)`, "m"),
-		(_: string, key: string, block: string) => {
-			const existingLines = block.split("\n").filter((line: string) => /^[ \t]+-\s*\S/.test(line));
-			const indent =
-				existingLines.length > 0 ? (existingLines[0].match(/^([ \t]+)/)?.[1] ?? "  ") : "  ";
+function addToYaml(block: string[], urlPath: string, key: string): string[] | undefined {
+	const text = block.join("\n");
+	const keyPattern = new RegExp(`^(${escapeRegExp(key)}:)((?:\\n[ \\t]+-[^\\n]*)*)`, "m");
 
-			return [key, ...existingLines, `${indent}- ${urlPath}`].join("\n");
-		},
-	);
+	if (!keyPattern.test(text)) return undefined;
+
+	return text.replace(keyPattern, (_: string, prefix: string, list: string) => {
+		const existingLines = list.split("\n").filter((line) => /^[ \t]+-\s*\S/.test(line));
+		const indent = existingLines[0]?.match(/^([ \t]+)/)?.[1] ?? "  ";
+
+		return [prefix, ...existingLines, `${indent}- ${urlPath}`].join("\n");
+	}).split("\n");
 }
 
 function escapeRegExp(str: string): string {
