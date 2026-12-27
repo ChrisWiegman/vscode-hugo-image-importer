@@ -64,6 +64,10 @@ describe("sanitizeFilename", () => {
 	it("lowercases the extension", () => {
 		assert.strictEqual(sanitizeFilename("photo.JPEG"), "photo.jpeg");
 	});
+
+	it("reduces accented letters to their base letter", () => {
+		assert.strictEqual(sanitizeFilename("Caf\u00e9 Zoe\u0308.png"), "cafe-zoe.png");
+	});
 });
 
 describe("urlFromImagesDir", () => {

@@ -1,0 +1,3 @@
+kind: Features
+body: 'Keep the base letter of accented characters in filenames, so "Café" becomes "cafe"'
+time: 2026-12-27T11:00:03.000000-06:00

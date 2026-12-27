@@ -10,6 +10,8 @@ export function sanitizeFilename(name: string): string {
 	const ext = path.extname(name);
 	const base = path.basename(name, ext);
 	const sanitized = base
+		// Split accented letters into letter + mark so "é" becomes "e" rather than vanishing
+		.normalize("NFKD")
 		.toLowerCase()
 		.replace(/\s+/g, "-")
 		.replace(/[^a-z0-9._-]/g, "")
