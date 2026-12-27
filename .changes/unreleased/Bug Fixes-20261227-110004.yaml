@@ -1,3 +1,0 @@
-kind: Bug Fixes
-body: 'Fix image URLs when imagesDir has extra slashes, starts with ./ or is just assets or static'
-time: 2026-12-27T11:00:04.000000-06:00

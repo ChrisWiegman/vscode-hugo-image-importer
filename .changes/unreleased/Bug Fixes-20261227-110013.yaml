@@ -1,3 +1,0 @@
-kind: Bug Fixes
-body: 'Fix settings being ignored at folder level in multi-root workspaces'
-time: 2026-12-27T11:00:13.000000-06:00
