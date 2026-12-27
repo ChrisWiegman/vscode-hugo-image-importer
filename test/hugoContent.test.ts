@@ -106,6 +106,16 @@ describe("urlFromImagesDir", () => {
 		);
 	});
 
+	it("tolerates stray slashes, ./ and backslashes", () => {
+		for (const dir of ["assets/images/", "/assets/images", "./assets/images", "assets\\images"]) {
+			assert.strictEqual(urlFromImagesDir(dir, "photo.png"), "/images/photo.png", dir);
+		}
+	});
+
+	it("handles assets or static being the images directory itself", () => {
+		assert.strictEqual(urlFromImagesDir("static", "photo.png"), "/photo.png");
+	});
+
 	it("includes subpath with zero-padded month", () => {
 		const url = urlFromImagesDir("assets/images", "photo.jpg", "2025/01");
 		assert.ok(url.includes("/2025/01/"), `Expected /2025/01/ in ${url}`);

@@ -22,9 +22,13 @@ export function sanitizeFilename(name: string): string {
 }
 
 export function urlFromImagesDir(imagesDir: string, filename: string, subpath?: string): string {
-	const urlBase = imagesDir.replace(/^(assets|static)\//, "");
+	const segments = imagesDir.split(/[\\/]+/).filter((segment) => segment && segment !== ".");
 
-	return subpath ? `/${urlBase}/${subpath}/${filename}` : `/${urlBase}/${filename}`;
+	if (segments[0] === "assets" || segments[0] === "static") segments.shift();
+
+	if (subpath) segments.push(subpath);
+
+	return `/${[...segments, filename].join("/")}`;
 }
 
 export function urlFromPageBundle(filename: string): string {
