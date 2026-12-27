@@ -447,4 +447,8 @@ describe("insertImagesAtLine", () => {
 			"---\nimages:\n  - /a.png\n  - /b.png\n  - /c.png\n---\n",
 		);
 	});
+
+	it("encodes characters that would break a markdown link", () => {
+		assert.strictEqual(insertImagesAtLine("", ["/my photo (1).png"], 0), "![](/my%20photo%20%281%29.png)\n");
+	});
 });

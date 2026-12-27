@@ -76,7 +76,9 @@ export function isInFrontmatter(content: string, line: number): boolean {
 }
 
 function markdownImage(urlPath: string, alt: string): string {
-	return `![${alt}](${urlPath})`;
+	const encoded = encodeURI(urlPath).replace(/[()?#]/g, (char) => `%${char.charCodeAt(0).toString(16)}`);
+
+	return `![${alt}](${encoded})`;
 }
 
 export function appendMarkdown(content: string, urlPath: string, alt = ""): string {

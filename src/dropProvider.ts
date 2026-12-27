@@ -73,6 +73,24 @@ function relativeWithin(dir: vscode.Uri, target: vscode.Uri): string | undefined
 	return relative === ".." || relative.startsWith("../") ? undefined : relative;
 }
 
+/** The image as the page already sees it, when it needs no importing. */
+function existingUrl(image: DroppedImage, document: vscode.TextDocument, imagesRoot: vscode.Uri | undefined, imagesDir: string): string | undefined {
+	if (!image.uri) return undefined;
+
+	if (imagesRoot) {
+		const relative = relativeWithin(imagesRoot, image.uri);
+
+		return relative ? urlFromImagesDir(imagesDir, relative) : undefined;
+	}
+
+	const relative = relativeWithin(vscode.Uri.joinPath(document.uri, ".."), image.uri);
+
+	// Only a leaf bundle (index.md) owns the files in its subdirectories
+	const ownsSubdirectories = path.posix.basename(document.uri.path) === "index.md";
+
+	return relative && (ownsSubdirectories || !relative.includes("/")) ? urlFromPageBundle(relative) : undefined;
+}
+
 async function resolveDestUri(dirUri: vscode.Uri, name: string, reserved: Set<string>): Promise<{ uri: vscode.Uri; name: string }> {
 	const ext = path.extname(name);
 	const base = path.basename(name, ext);
@@ -197,6 +215,13 @@ export class HugoImageDropProvider implements vscode.DocumentDropEditProvider {
 		const urls: string[] = [];
 
 		for (const image of images) {
+			const existing = existingUrl(image, document, imagesRoot, imagesDir);
+
+			if (existing) {
+				urls.push(existing);
+				continue;
+			}
+
 			const dest = await resolveDestUri(destDir, sanitizeFilename(image.name), reserved);
 
 			await addImport(edit, image, dest.uri, copy);

@@ -4,7 +4,7 @@ A VS Code extension that streamlines adding images to Hugo content. Drag an imag
 
 ## What it does
 
-1. **Copies** the image into `assets/images/YYYY/MM/` (using today's date). The destination is [configurable](#configuration). The original file is preserved in its source location.
+1. **Copies** the image into `assets/images/YYYY/MM/` (using today's date). The destination is [configurable](#configuration). The original file is preserved in its source location. An image that is already in the images directory is referenced where it is.
 2. **Inserts** the reference based on where you drop:
    - **Drop in the frontmatter** — if an `images:` array exists, the URL is appended to it (featured/hero image); otherwise a `![]()` tag is appended to the body.
    - **Drop in the body** — a `![]()` markdown tag is inserted at the line where you drop it.

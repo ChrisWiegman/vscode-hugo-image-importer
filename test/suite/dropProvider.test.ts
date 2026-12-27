@@ -98,6 +98,13 @@ suite("Drop provider", () => {
 		assert.ok(fs.existsSync(path.join(root, "assets/images", month, "a-1.png")));
 	});
 
+	test("references an image already in imagesDir instead of duplicating it", async () => {
+		const doc = await openPost("One.\n");
+		await drop(doc, 0, uriList(writeImage(path.join(root, "assets/images/old"), "a.png")));
+		assert.strictEqual(doc.getText(), "![](/images/old/a.png)\nOne.\n");
+		assert.ok(!fs.existsSync(path.join(root, "assets/images", month)));
+	});
+
 	test("places images beside the post in page bundle mode", async () => {
 		await config().update("usePageBundle", true, vscode.ConfigurationTarget.Workspace);
 		const doc = await openPost("One.\n");
