@@ -29,6 +29,11 @@
 	"activationEvents": [
 		"onLanguage:markdown"
 	],
+	"capabilities": {
+		"untrustedWorkspaces": {
+			"supported": true
+		}
+	},
 	"main": "./out/src/extension.js",
 	"icon": "assets/icon.png",
 	"contributes": {
