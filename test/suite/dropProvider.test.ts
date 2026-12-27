@@ -106,6 +106,16 @@ suite("Drop provider", () => {
 		assert.ok(fs.existsSync(path.join(path.dirname(doc.uri.fsPath), "a.png")));
 	});
 
+	test("imports a dropped file that has no path", async () => {
+		const doc = await openPost("One.\n");
+		const item = new vscode.DataTransferItem("");
+		item.asFile = () => ({ name: "a.png", data: async () => new Uint8Array(PNG) });
+		const dataTransfer = new vscode.DataTransfer();
+		dataTransfer.set("image/png", item);
+		await drop(doc, 0, dataTransfer);
+		assert.deepStrictEqual(fs.readFileSync(path.join(root, "assets/images", month, "a.png")), PNG);
+	});
+
 	test("edits CRLF documents cleanly", async () => {
 		const doc = await openPost("---\r\nimages:\r\n  - /a.png\r\n---\r\n\r\nBody.\r\n");
 		await drop(doc, 1, uriList(writeImage(sourceDir, "b.png")));

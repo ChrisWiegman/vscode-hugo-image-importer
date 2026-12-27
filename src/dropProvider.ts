@@ -22,11 +22,13 @@ async function isHugoSite(uri: vscode.Uri): Promise<boolean> {
 }
 
 interface DroppedImage {
-	uri: vscode.Uri;
 	name: string;
+	/** Missing when the image was dropped from somewhere without a path, such as a browser window. */
+	uri?: vscode.Uri;
+	file?: vscode.DataTransferFile;
 }
 
-async function getDroppedImages(dataTransfer: vscode.DataTransfer): Promise<DroppedImage[]> {
+async function getDroppedImages(dataTransfer: vscode.DataTransfer, scheme: string): Promise<DroppedImage[]> {
 	const seen = new Map<string, DroppedImage>();
 
 	// text/uri-list handles multi-file drops from the OS and VS Code explorer
@@ -40,7 +42,7 @@ async function getDroppedImages(dataTransfer: vscode.DataTransfer): Promise<Drop
 		try {
 			const uri = vscode.Uri.parse(trimmed, true);
 
-			if (uri.scheme !== "file") continue;
+			if (uri.scheme !== "file" && uri.scheme !== scheme) continue;
 
 			if (isSupportedImageExtension(path.posix.extname(uri.path))) {
 				seen.set(uri.toString(), { uri, name: path.posix.basename(uri.path) });
@@ -54,9 +56,9 @@ async function getDroppedImages(dataTransfer: vscode.DataTransfer): Promise<Drop
 	for (const [, item] of dataTransfer) {
 		const file = item.asFile();
 
-		if (!file?.uri || !isSupportedImageExtension(path.extname(file.name))) continue;
+		if (!file || !isSupportedImageExtension(path.extname(file.name))) continue;
 
-		seen.set(file.uri.toString(), { uri: file.uri, name: file.name });
+		seen.set(file.uri?.toString() ?? `unsaved:${seen.size}`, { uri: file.uri, name: file.name, file });
 	}
 
 	return [...seen.values()];
@@ -90,11 +92,17 @@ async function resolveDestUri(dirUri: vscode.Uri, name: string, reserved: Set<st
 }
 
 async function addImport(edit: vscode.WorkspaceEdit, image: DroppedImage, destUri: vscode.Uri, copy: boolean): Promise<void> {
-	if (copy) {
-		edit.createFile(destUri, { overwrite: false, contents: await vscode.workspace.fs.readFile(image.uri) });
-	} else {
+	if (!copy && image.uri && (await exists(image.uri))) {
 		edit.renameFile(image.uri, destUri, { overwrite: false });
+
+		return;
 	}
+
+	const contents = image.file
+		? await image.file.data()
+		: image.uri && (await vscode.workspace.fs.readFile(image.uri));
+
+	if (contents) edit.createFile(destUri, { overwrite: false, contents });
 }
 
 /** Replaces only the part of the document that differs. */
@@ -132,7 +140,7 @@ export class HugoImageDropProvider implements vscode.DocumentDropEditProvider {
 
 		if (!wsFolder || !(await isHugoSite(wsFolder.uri))) return undefined;
 
-		const images = await getDroppedImages(dataTransfer);
+		const images = await getDroppedImages(dataTransfer, document.uri.scheme);
 
 		if (images.length === 0 || token.isCancellationRequested) return undefined;
 
