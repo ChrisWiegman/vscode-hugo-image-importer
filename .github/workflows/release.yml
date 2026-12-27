@@ -71,4 +71,6 @@ jobs:
           files: "*.vsix"
 
       - name: Publish to VS Code Marketplace
-        run: node_modules/.bin/vsce publish --pat ${{ secrets.VSCE_PAT }} --packagePath "./${{ steps.vars.outputs.vsix_file }}"
+        run: node_modules/.bin/vsce publish --packagePath "./${{ steps.vars.outputs.vsix_file }}"
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
