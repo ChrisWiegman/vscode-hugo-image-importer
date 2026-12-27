@@ -38,4 +38,7 @@ jobs:
         run: npm run lint
 
       - name: Run Tests
-        run: xvfb-run -a npm run test
+        run: npm test
+
+      - name: Run Extension Tests
+        run: xvfb-run -a npm run test:extension

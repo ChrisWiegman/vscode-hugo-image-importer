@@ -13,17 +13,20 @@ const HUGO_CONFIG_FILES = [
 	"config/_default/config.toml",
 ];
 
-async function isHugoSite(wsUri: vscode.Uri): Promise<boolean> {
-	for (const cfg of HUGO_CONFIG_FILES) {
-		try {
-			await vscode.workspace.fs.stat(vscode.Uri.joinPath(wsUri, cfg));
+async function exists(uri: vscode.Uri): Promise<boolean> {
+	try {
+		await vscode.workspace.fs.stat(uri);
 
-			return true;
-		} catch {
-			// not found, try next
-		}
+		return true;
+	} catch {
+		return false;
 	}
-	return false;
+}
+
+async function isHugoSite(uri: vscode.Uri): Promise<boolean> {
+	const found = await Promise.all(HUGO_CONFIG_FILES.map((cfg) => exists(vscode.Uri.joinPath(uri, cfg))));
+
+	return found.includes(true);
 }
 
 interface DroppedImage {
@@ -37,29 +40,21 @@ async function getDroppedImages(dataTransfer: vscode.DataTransfer): Promise<Drop
 	// text/uri-list handles multi-file drops from the OS and VS Code explorer
 	const uriListText = await dataTransfer.get("text/uri-list")?.asString();
 
-	if (uriListText) {
-		for (const line of uriListText.split(/\r?\n/)) {
-			const trimmed = line.trim();
+	for (const line of uriListText?.split(/\r?\n/) ?? []) {
+		const trimmed = line.trim();
 
-			if (!trimmed || trimmed.startsWith("#")) continue;
+		if (!trimmed || trimmed.startsWith("#")) continue;
 
-			try {
-				const uri = vscode.Uri.parse(trimmed, true);
+		try {
+			const uri = vscode.Uri.parse(trimmed, true);
 
-				if (uri.scheme !== "file") continue;
+			if (uri.scheme !== "file") continue;
 
-				const ext = path.extname(uri.path);
-
-				if (isSupportedImageExtension(ext)) {
-					const key = uri.toString();
-
-					if (!seen.has(key)) {
-						seen.set(key, { uri, name: path.basename(uri.path) });
-					}
-				}
-			} catch {
-				// skip unparseable lines
+			if (isSupportedImageExtension(path.posix.extname(uri.path))) {
+				seen.set(uri.toString(), { uri, name: path.posix.basename(uri.path) });
 			}
+		} catch {
+			// skip unparseable lines
 		}
 	}
 
@@ -67,32 +62,24 @@ async function getDroppedImages(dataTransfer: vscode.DataTransfer): Promise<Drop
 	for (const [, item] of dataTransfer) {
 		const file = item.asFile();
 
-		if (!file?.uri) continue;
+		if (!file?.uri || !isSupportedImageExtension(path.extname(file.name))) continue;
 
-		const ext = path.extname(file.name);
-
-		if (!isSupportedImageExtension(ext)) continue;
-
-		const key = file.uri.toString();
-
-		if (!seen.has(key)) {
-			seen.set(key, { uri: file.uri, name: file.name });
-		}
+		seen.set(file.uri.toString(), { uri: file.uri, name: file.name });
 	}
 
 	return [...seen.values()];
 }
 
-function isWithinWorkspace(wsUri: vscode.Uri, targetUri: vscode.Uri): boolean {
-	const wsPath = wsUri.path.endsWith("/") ? wsUri.path : `${wsUri.path}/`;
+/** Path of `target` relative to `dir`, or undefined when it is not inside it. */
+function relativeWithin(dir: vscode.Uri, target: vscode.Uri): string | undefined {
+	if (dir.scheme !== target.scheme || dir.authority !== target.authority) return undefined;
 
-	return targetUri.path.startsWith(wsPath);
+	const relative = path.posix.relative(dir.path, target.path);
+
+	return relative === ".." || relative.startsWith("../") ? undefined : relative;
 }
 
-async function resolveDestUri(
-	dirUri: vscode.Uri,
-	name: string,
-): Promise<{ uri: vscode.Uri; name: string } | null> {
+async function resolveDestUri(dirUri: vscode.Uri, name: string, reserved: Set<string>): Promise<{ uri: vscode.Uri; name: string }> {
 	const ext = path.extname(name);
 	const base = path.basename(name, ext);
 
@@ -100,19 +87,46 @@ async function resolveDestUri(
 		const candidate = i === 0 ? name : `${base}-${i}${ext}`;
 		const uri = vscode.Uri.joinPath(dirUri, candidate);
 
-		try {
-			await vscode.workspace.fs.stat(uri);
-			// file exists, try next suffix
-		} catch {
+		if (!reserved.has(candidate) && !(await exists(uri))) {
+			reserved.add(candidate);
+
 			return { uri, name: candidate };
 		}
 	}
 
-	void vscode.window.showWarningMessage(
-		`Hugo Image Importer: could not find a unique filename for ${name}`,
-	);
+	throw new Error(`could not find a unique filename for ${name}`);
+}
 
-	return null;
+async function addImport(edit: vscode.WorkspaceEdit, image: DroppedImage, destUri: vscode.Uri, copy: boolean): Promise<void> {
+	if (copy) {
+		edit.createFile(destUri, { overwrite: false, contents: await vscode.workspace.fs.readFile(image.uri) });
+	} else {
+		edit.renameFile(image.uri, destUri, { overwrite: false });
+	}
+}
+
+/** Replaces only the part of the document that differs. */
+function addContentChange(edit: vscode.WorkspaceEdit, document: vscode.TextDocument, updated: string): void {
+	const original = document.getText();
+	const maxPrefix = Math.min(original.length, updated.length);
+	let start = 0;
+
+	while (start < maxPrefix && original[start] === updated[start]) start++;
+
+	// Never start between the two halves of a CRLF, which is not a valid position
+	if (start > 0 && original[start - 1] === "\r") start--;
+
+	let tail = 0;
+
+	while (tail < maxPrefix - start && original[original.length - 1 - tail] === updated[updated.length - 1 - tail]) tail++;
+
+	if (original[original.length - tail] === "\n" && original[original.length - tail - 1] === "\r") tail--;
+
+	edit.replace(
+		document.uri,
+		new vscode.Range(document.positionAt(start), document.positionAt(original.length - tail)),
+		updated.slice(start, updated.length - tail),
+	);
 }
 
 export class HugoImageDropProvider implements vscode.DocumentDropEditProvider {
@@ -120,93 +134,80 @@ export class HugoImageDropProvider implements vscode.DocumentDropEditProvider {
 		document: vscode.TextDocument,
 		position: vscode.Position,
 		dataTransfer: vscode.DataTransfer,
+		token: vscode.CancellationToken,
 	): Promise<vscode.DocumentDropEdit | undefined> {
 		const wsFolder = vscode.workspace.getWorkspaceFolder(document.uri);
 
-		if (!wsFolder) return undefined;
+		if (!wsFolder || !(await isHugoSite(wsFolder.uri))) return undefined;
 
-		if (!(await isHugoSite(wsFolder.uri))) return undefined;
+		const images = await getDroppedImages(dataTransfer);
 
-		const imageFiles = await getDroppedImages(dataTransfer);
+		if (images.length === 0 || token.isCancellationRequested) return undefined;
 
-		if (imageFiles.length === 0) return undefined;
+		try {
+			const edit = await this.createEdit(document, position, images, wsFolder.uri);
 
+			return token.isCancellationRequested ? undefined : edit;
+		} catch (err) {
+			void vscode.window.showErrorMessage(
+				`Hugo Image Importer: ${err instanceof Error ? err.message : String(err)}`,
+			);
+
+			return undefined;
+		}
+	}
+
+	/**
+	 * VS Code asks every drop provider for an edit and then applies only one, so nothing may be
+	 * written here. File operations go in the edit, which also makes them part of undo.
+	 */
+	private async createEdit(
+		document: vscode.TextDocument,
+		position: vscode.Position,
+		images: DroppedImage[],
+		siteRoot: vscode.Uri,
+	): Promise<vscode.DocumentDropEdit> {
 		const config = vscode.workspace.getConfiguration("hugoImageImporter", document.uri);
-		const imagesDir = config.get<string>("imagesDir", "assets/images");
-		const organizeByDate = config.get<boolean>("organizeByDate", true);
-		const usePageBundle = config.get<boolean>("usePageBundle", false);
+		const imagesDir = config.get<string>("imagesDir", "assets/images").replace(/\\/g, "/");
 		const frontmatterKey = config.get<string>("frontmatterKey", "images");
-		const copyInsteadOfMove = config.get<boolean>("copyInsteadOfMove", true);
+		const copy = config.get<boolean>("copyInsteadOfMove", true);
 
-		const pendingImages = imageFiles.map((img) => ({
-			img,
-			sanitizedName: sanitizeFilename(img.name),
-		}));
-
-		let destDirUri: vscode.Uri;
+		let imagesRoot: vscode.Uri | undefined;
+		let destDir = vscode.Uri.joinPath(document.uri, "..");
 		let subpath: string | undefined;
 
-		if (usePageBundle) {
-			destDirUri = vscode.Uri.joinPath(document.uri, "..");
-		} else {
-			if (organizeByDate) {
+		if (!config.get<boolean>("usePageBundle", false)) {
+			imagesRoot = vscode.Uri.joinPath(siteRoot, imagesDir);
+
+			if (!relativeWithin(siteRoot, imagesRoot)) {
+				throw new Error("imagesDir setting must be a directory within the workspace root");
+			}
+
+			if (config.get<boolean>("organizeByDate", true)) {
 				const now = new Date();
-				const year = String(now.getFullYear());
-				const month = String(now.getMonth() + 1).padStart(2, "0");
 
-				subpath = `${year}/${month}`;
-				destDirUri = vscode.Uri.joinPath(wsFolder.uri, imagesDir, year, month);
-			} else {
-				destDirUri = vscode.Uri.joinPath(wsFolder.uri, imagesDir);
+				subpath = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, "0")}`;
 			}
 
-			if (!isWithinWorkspace(wsFolder.uri, destDirUri)) {
-				void vscode.window.showErrorMessage(
-					"Hugo Image Importer: imagesDir setting must be within the workspace root",
-				);
-
-				return undefined;
-			}
-
-			await vscode.workspace.fs.createDirectory(destDirUri);
+			destDir = subpath ? vscode.Uri.joinPath(imagesRoot, subpath) : imagesRoot;
 		}
 
-		const urlPaths: Array<{ url: string }> = [];
+		const edit = new vscode.WorkspaceEdit();
+		const reserved = new Set<string>();
+		const urls: string[] = [];
 
-		for (const { img, sanitizedName } of pendingImages) {
-			const resolved = await resolveDestUri(destDirUri, sanitizedName);
+		for (const image of images) {
+			const dest = await resolveDestUri(destDir, sanitizeFilename(image.name), reserved);
 
-			if (!resolved) return undefined;
-
-			const { uri: destUri, name: finalName } = resolved;
-
-			if (copyInsteadOfMove) {
-				await vscode.workspace.fs.copy(img.uri, destUri, { overwrite: false });
-			} else {
-				await vscode.workspace.fs.rename(img.uri, destUri, { overwrite: false });
-			}
-
-			urlPaths.push({
-				url: usePageBundle
-					? urlFromPageBundle(finalName)
-					: urlFromImagesDir(imagesDir, finalName, subpath),
-			});
+			await addImport(edit, image, dest.uri, copy);
+			urls.push(imagesRoot ? urlFromImagesDir(imagesDir, dest.name, subpath) : urlFromPageBundle(dest.name));
 		}
 
-		const urls = urlPaths.map(({ url }) => url);
-		const content = insertImagesAtLine(document.getText(), urls, position.line, frontmatterKey);
-
-		const workspaceEdit = new vscode.WorkspaceEdit();
-		const fullRange = new vscode.Range(
-			document.positionAt(0),
-			document.positionAt(document.getText().length),
-		);
-
-		workspaceEdit.replace(document.uri, fullRange, content);
+		addContentChange(edit, document, insertImagesAtLine(document.getText(), urls, position.line, frontmatterKey));
 
 		const dropEdit = new vscode.DocumentDropEdit("");
 
-		dropEdit.additionalEdit = workspaceEdit;
+		dropEdit.additionalEdit = edit;
 
 		return dropEdit;
 	}

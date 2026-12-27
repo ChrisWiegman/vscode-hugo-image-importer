@@ -24,10 +24,17 @@ async function main(): Promise<void> {
 		JSON.stringify({ "chat.disableAIFeatures": true }, null, "\t"),
 	);
 
+	// The drop provider only acts inside a workspace that looks like a Hugo site
+	const workspaceDir = path.resolve(extensionDevelopmentPath, ".vscode-test/workspace");
+
+	fs.rmSync(workspaceDir, { recursive: true, force: true });
+	fs.mkdirSync(workspaceDir, { recursive: true });
+	fs.writeFileSync(path.join(workspaceDir, "hugo.toml"), "");
+
 	await runTests({
 		extensionDevelopmentPath,
 		extensionTestsPath,
-		launchArgs: [`--user-data-dir=${userDataDir}`],
+		launchArgs: [workspaceDir, `--user-data-dir=${userDataDir}`],
 	});
 }
 

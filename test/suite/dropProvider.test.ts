@@ -1,0 +1,136 @@
+import * as assert from "assert";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+import * as vscode from "vscode";
+import { HugoImageDropProvider } from "../../src/dropProvider";
+
+const PNG = Buffer.from("not really a png");
+
+suite("Drop provider", () => {
+	const root = vscode.workspace.workspaceFolders?.[0].uri.fsPath ?? "";
+	const now = new Date();
+	const month = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, "0")}`;
+	const config = () => vscode.workspace.getConfiguration("hugoImageImporter");
+	let sourceDir: string;
+	let counter = 0;
+
+	setup(() => {
+		sourceDir = fs.mkdtempSync(path.join(os.tmpdir(), "hugo-image-importer-"));
+	});
+
+	teardown(async () => {
+		for (const key of ["usePageBundle", "copyInsteadOfMove", "imagesDir"]) {
+			await config().update(key, undefined, vscode.ConfigurationTarget.Workspace);
+		}
+		await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+		fs.rmSync(sourceDir, { recursive: true, force: true });
+		fs.rmSync(path.join(root, "assets"), { recursive: true, force: true });
+		fs.rmSync(path.join(root, "content"), { recursive: true, force: true });
+	});
+
+	function writeImage(dir: string, name: string): vscode.Uri {
+		const file = path.join(dir, name);
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(file, PNG);
+
+		return vscode.Uri.file(file);
+	}
+
+	async function openPost(content: string): Promise<vscode.TextDocument> {
+		const file = path.join(root, "content", `post-${counter++}`, "index.md");
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(file, content);
+		const doc = await vscode.workspace.openTextDocument(file);
+		await vscode.window.showTextDocument(doc);
+
+		return doc;
+	}
+
+	function uriList(...uris: vscode.Uri[]): vscode.DataTransfer {
+		const dataTransfer = new vscode.DataTransfer();
+		dataTransfer.set("text/uri-list", new vscode.DataTransferItem(uris.map(String).join("\r\n")));
+
+		return dataTransfer;
+	}
+
+	async function provide(doc: vscode.TextDocument, line: number, dataTransfer: vscode.DataTransfer) {
+		const token = new vscode.CancellationTokenSource().token;
+
+		return new HugoImageDropProvider().provideDocumentDropEdits(doc, new vscode.Position(line, 0), dataTransfer, token);
+	}
+
+	async function drop(doc: vscode.TextDocument, line: number, dataTransfer: vscode.DataTransfer): Promise<void> {
+		const edit = await provide(doc, line, dataTransfer);
+		assert.ok(edit?.additionalEdit, "Expected a drop edit");
+		assert.ok(await vscode.workspace.applyEdit(edit.additionalEdit), "Edit was not applied");
+	}
+
+	test("writes nothing until the edit is applied", async () => {
+		const doc = await openPost("Body.\n");
+		const edit = await provide(doc, 0, uriList(writeImage(sourceDir, "a.png")));
+		assert.ok(edit, "Expected a drop edit");
+		assert.ok(!fs.existsSync(path.join(root, "assets")));
+	});
+
+	test("copies the image and inserts the reference", async () => {
+		const doc = await openPost("One.\nTwo.\n");
+		const source = writeImage(sourceDir, "My Photo.png");
+		await drop(doc, 1, uriList(source));
+		assert.strictEqual(doc.getText(), `One.\n![](/images/${month}/my-photo.png)\nTwo.\n`);
+		assert.deepStrictEqual(fs.readFileSync(path.join(root, "assets/images", month, "my-photo.png")), PNG);
+		assert.ok(fs.existsSync(source.fsPath), "Source should be kept");
+	});
+
+	test("moves the image when copying is off", async () => {
+		await config().update("copyInsteadOfMove", false, vscode.ConfigurationTarget.Workspace);
+		const doc = await openPost("One.\n");
+		const source = writeImage(sourceDir, "a.png");
+		await drop(doc, 0, uriList(source));
+		assert.ok(fs.existsSync(path.join(root, "assets/images", month, "a.png")));
+		assert.ok(!fs.existsSync(source.fsPath), "Source should be gone");
+	});
+
+	test("gives images that share a name distinct files, in order", async () => {
+		const doc = await openPost("One.\n");
+		await drop(doc, 0, uriList(writeImage(sourceDir, "x/a.png"), writeImage(sourceDir, "y/a.png")));
+		assert.strictEqual(doc.getText(), `![](/images/${month}/a.png)\n![](/images/${month}/a-1.png)\nOne.\n`);
+		assert.ok(fs.existsSync(path.join(root, "assets/images", month, "a-1.png")));
+	});
+
+	test("places images beside the post in page bundle mode", async () => {
+		await config().update("usePageBundle", true, vscode.ConfigurationTarget.Workspace);
+		const doc = await openPost("One.\n");
+		await drop(doc, 0, uriList(writeImage(sourceDir, "a.png")));
+		assert.strictEqual(doc.getText(), "![](a.png)\nOne.\n");
+		assert.ok(fs.existsSync(path.join(path.dirname(doc.uri.fsPath), "a.png")));
+	});
+
+	test("edits CRLF documents cleanly", async () => {
+		const doc = await openPost("---\r\nimages:\r\n  - /a.png\r\n---\r\n\r\nBody.\r\n");
+		await drop(doc, 1, uriList(writeImage(sourceDir, "b.png")));
+		assert.strictEqual(
+			doc.getText(),
+			`---\r\nimages:\r\n  - /a.png\r\n  - /images/${month}/b.png\r\n---\r\n\r\nBody.\r\n`,
+		);
+	});
+
+	test("undo reverts the document and the imported file", async () => {
+		const doc = await openPost("One.\n");
+		await drop(doc, 0, uriList(writeImage(sourceDir, "a.png")));
+		await vscode.commands.executeCommand("undo");
+		assert.strictEqual(doc.getText(), "One.\n");
+		assert.ok(!fs.existsSync(path.join(root, "assets/images", month, "a.png")));
+	});
+
+	test("refuses an imagesDir outside the workspace", async () => {
+		await config().update("imagesDir", "../elsewhere", vscode.ConfigurationTarget.Workspace);
+		const doc = await openPost("One.\n");
+		assert.strictEqual(await provide(doc, 0, uriList(writeImage(sourceDir, "a.png"))), undefined);
+	});
+
+	test("ignores files that are not images", async () => {
+		const doc = await openPost("One.\n");
+		assert.strictEqual(await provide(doc, 0, uriList(vscode.Uri.file("/tmp/notes.txt"))), undefined);
+	});
+});
