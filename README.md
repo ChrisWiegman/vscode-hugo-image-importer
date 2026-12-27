@@ -15,7 +15,7 @@ The workspace must contain a Hugo configuration file (`hugo` or `config`, as `.t
 
 ## Supported formats
 
-`.jpg` · `.jpeg` · `.png` · `.webp` · `.gif`
+`.jpg` · `.jpeg` · `.png` · `.webp` · `.gif` · `.avif` · `.svg`
 
 ## Usage
 
