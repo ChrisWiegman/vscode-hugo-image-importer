@@ -166,6 +166,22 @@ suite("Drop provider", () => {
 		assert.strictEqual(doc.getText(), `---\ncover:\n  image: "/images/${month}/a.png"\n---\n\nBody.\n`);
 	});
 
+	test("imports for other extensions and only changes the page when asked", async () => {
+		const doc = await openPost("One.\nTwo.\n");
+		const run = (...args: unknown[]) => vscode.commands.executeCommand<string[] | undefined>("hugoImageImporter.import", doc.uri, ...args);
+		const source = writeImage(sourceDir, "My Photo.png");
+
+		assert.deepStrictEqual(await run([source]), [`/images/${month}/my-photo.png`]);
+		assert.ok(fs.existsSync(path.join(root, "assets/images", month, "my-photo.png")));
+		assert.strictEqual(doc.getText(), "One.\nTwo.\n");
+
+		const imported = vscode.Uri.file(path.join(root, "assets/images", month, "my-photo.png"));
+		assert.deepStrictEqual(await run([imported]), [`/images/${month}/my-photo.png`]);
+		assert.deepStrictEqual(await run([source], 1), [`/images/${month}/my-photo-1.png`]);
+		assert.strictEqual(doc.getText(), `One.\n![](/images/${month}/my-photo-1.png)\nTwo.\n`);
+		assert.strictEqual(await run([vscode.Uri.file("/tmp/notes.txt")]), undefined);
+	});
+
 	test("ignores files that are not images", async () => {
 		const doc = await openPost("One.\n");
 		assert.strictEqual(await provide(doc, 0, uriList(vscode.Uri.file("/tmp/notes.txt"))), undefined);

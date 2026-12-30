@@ -160,6 +160,91 @@ function addContentChange(edit: vscode.WorkspaceEdit, document: vscode.TextDocum
 	);
 }
 
+/** The site of a page that is inside a workspace folder. */
+export async function siteOf(page: vscode.Uri): Promise<vscode.Uri | undefined> {
+	const folder = vscode.workspace.getWorkspaceFolder(page);
+
+	return folder && findSite(page, folder.uri);
+}
+
+/** Adds the images to the edit, without writing anything yet, and returns their paths for the page and how many are new. */
+async function addImages(edit: vscode.WorkspaceEdit, document: vscode.TextDocument, images: DroppedImage[], siteRoot: vscode.Uri): Promise<{ urls: string[]; imported: number }> {
+	const config = vscode.workspace.getConfiguration("hugoImageImporter", document.uri);
+	const imagesDir = config.get<string>("imagesDir", "assets/images").replace(/\\/g, "/");
+	const copy = config.get<boolean>("copyInsteadOfMove", true);
+
+	let imagesRoot: vscode.Uri | undefined;
+	let destDir = vscode.Uri.joinPath(document.uri, "..");
+	let subpath: string | undefined;
+
+	if (!config.get<boolean>("usePageBundle", false)) {
+		imagesRoot = vscode.Uri.joinPath(siteRoot, imagesDir);
+
+		if (!relativeWithin(siteRoot, imagesRoot)) {
+			throw new Error("imagesDir setting must be a directory within the site");
+		}
+
+		if (config.get<boolean>("organizeByDate", true)) {
+			const now = new Date();
+
+			subpath = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, "0")}`;
+		}
+
+		destDir = subpath ? vscode.Uri.joinPath(imagesRoot, subpath) : imagesRoot;
+	}
+
+	const reserved = new Set<string>();
+	const urls: string[] = [];
+	let imported = 0;
+
+	for (const image of images) {
+		const existing = existingUrl(image, document, imagesRoot, imagesDir);
+
+		if (existing) {
+			urls.push(existing);
+			continue;
+		}
+
+		const dest = await resolveDestUri(destDir, sanitizeFilename(image.name), reserved);
+
+		imported++;
+		await addImport(edit, image, dest.uri, copy);
+		urls.push(imagesRoot ? urlFromImagesDir(imagesDir, dest.name, subpath) : urlFromPageBundle(dest.name));
+	}
+
+	return { urls, imported };
+}
+
+function addReferences(edit: vscode.WorkspaceEdit, document: vscode.TextDocument, urls: string[], line: number): void {
+	const key = vscode.workspace.getConfiguration("hugoImageImporter", document.uri).get<string>("frontmatterKey", "images");
+
+	addContentChange(edit, document, insertImagesAtLine(document.getText(), urls, line, key));
+}
+
+/**
+ * Imports images for a page and returns the paths the page can use. Other extensions call this through
+ * the `hugoImageImporter.import` command. The page only changes when a line is given.
+ */
+export async function importImages(page: vscode.Uri, uris: vscode.Uri[], line?: number): Promise<string[] | undefined> {
+	const site = await siteOf(page);
+	const images = uris
+		.filter((uri) => isSupportedImageExtension(path.posix.extname(uri.path)))
+		.map((uri) => ({ uri, name: path.posix.basename(uri.path) }));
+
+	if (!site || images.length === 0) return undefined;
+
+	const document = await vscode.workspace.openTextDocument(page);
+	const edit = new vscode.WorkspaceEdit();
+	const { urls, imported } = await addImages(edit, document, images, site);
+
+	if (line !== undefined) addReferences(edit, document, urls, line);
+
+	// VS Code refuses an edit without anything in it
+	if ((imported > 0 || line !== undefined) && !(await vscode.workspace.applyEdit(edit))) throw new Error("VS Code did not accept the change");
+
+	return urls;
+}
+
 export class HugoImageDropProvider implements vscode.DocumentDropEditProvider {
 	async provideDocumentDropEdits(
 		document: vscode.TextDocument,
@@ -167,9 +252,7 @@ export class HugoImageDropProvider implements vscode.DocumentDropEditProvider {
 		dataTransfer: vscode.DataTransfer,
 		token: vscode.CancellationToken,
 	): Promise<vscode.DocumentDropEdit | undefined> {
-		const wsFolder = vscode.workspace.getWorkspaceFolder(document.uri);
-
-		const site = wsFolder && await findSite(document.uri, wsFolder.uri);
+		const site = await siteOf(document.uri);
 
 		if (!site) return undefined;
 
@@ -182,9 +265,7 @@ export class HugoImageDropProvider implements vscode.DocumentDropEditProvider {
 
 			return token.isCancellationRequested ? undefined : edit;
 		} catch (err) {
-			void vscode.window.showErrorMessage(
-				`Hugo Image Importer: ${err instanceof Error ? err.message : String(err)}`,
-			);
+			void vscode.window.showErrorMessage(`Hugo Image Importer: ${errorText(err)}`);
 
 			return undefined;
 		}
@@ -200,50 +281,11 @@ export class HugoImageDropProvider implements vscode.DocumentDropEditProvider {
 		images: DroppedImage[],
 		siteRoot: vscode.Uri,
 	): Promise<vscode.DocumentDropEdit> {
-		const config = vscode.workspace.getConfiguration("hugoImageImporter", document.uri);
-		const imagesDir = config.get<string>("imagesDir", "assets/images").replace(/\\/g, "/");
-		const frontmatterKey = config.get<string>("frontmatterKey", "images");
-		const copy = config.get<boolean>("copyInsteadOfMove", true);
-
-		let imagesRoot: vscode.Uri | undefined;
-		let destDir = vscode.Uri.joinPath(document.uri, "..");
-		let subpath: string | undefined;
-
-		if (!config.get<boolean>("usePageBundle", false)) {
-			imagesRoot = vscode.Uri.joinPath(siteRoot, imagesDir);
-
-			if (!relativeWithin(siteRoot, imagesRoot)) {
-				throw new Error("imagesDir setting must be a directory within the site");
-			}
-
-			if (config.get<boolean>("organizeByDate", true)) {
-				const now = new Date();
-
-				subpath = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, "0")}`;
-			}
-
-			destDir = subpath ? vscode.Uri.joinPath(imagesRoot, subpath) : imagesRoot;
-		}
-
 		const edit = new vscode.WorkspaceEdit();
-		const reserved = new Set<string>();
-		const urls: string[] = [];
 
-		for (const image of images) {
-			const existing = existingUrl(image, document, imagesRoot, imagesDir);
+		const { urls } = await addImages(edit, document, images, siteRoot);
 
-			if (existing) {
-				urls.push(existing);
-				continue;
-			}
-
-			const dest = await resolveDestUri(destDir, sanitizeFilename(image.name), reserved);
-
-			await addImport(edit, image, dest.uri, copy);
-			urls.push(imagesRoot ? urlFromImagesDir(imagesDir, dest.name, subpath) : urlFromPageBundle(dest.name));
-		}
-
-		addContentChange(edit, document, insertImagesAtLine(document.getText(), urls, position.line, frontmatterKey));
+		addReferences(edit, document, urls, position.line);
 
 		const dropEdit = new vscode.DocumentDropEdit("", "Import as Hugo image", DROP_EDIT_KIND);
 
@@ -251,4 +293,8 @@ export class HugoImageDropProvider implements vscode.DocumentDropEditProvider {
 
 		return dropEdit;
 	}
+}
+
+export function errorText(err: unknown): string {
+	return err instanceof Error ? err.message : String(err);
 }

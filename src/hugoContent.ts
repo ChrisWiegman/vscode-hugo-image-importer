@@ -1,9 +1,9 @@
 import * as path from "path";
 
-const IMAGE_EXTS = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".svg"]);
+export const IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".svg"];
 
 export function isSupportedImageExtension(ext: string): boolean {
-	return IMAGE_EXTS.has(ext.toLowerCase());
+	return IMAGE_EXTENSIONS.includes(ext.toLowerCase());
 }
 
 export function sanitizeFilename(name: string): string {

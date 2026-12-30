@@ -24,6 +24,8 @@ The workspace must contain a Hugo configuration file (`hugo` or `config`, as `.t
 3. Drag an image from Finder/Explorer (or VS Code's file explorer) and drop it onto the open editor. Drop in the **frontmatter** to add to the `images:` array; drop in the **body** to insert an inline `![]()` tag.
 4. The extension copies the file and updates the document. If VS Code shows a drop widget with multiple options, choose **"Import as Hugo image"**.
 
+You can also place the cursor and run **Hugo Image Importer: Import Images from This Computer…** from the Command Palette, which does the same without dragging.
+
 ## Configuration
 
 | Setting | Default | Description |
@@ -87,6 +89,20 @@ Existing body content.
 ![](/images/2025/08/new-photo.png)
 More body content.
 ```
+
+## For other extensions
+
+The `hugoImageImporter.import` command takes the page and the images as `vscode.Uri`s, and returns the paths the page can use:
+
+```ts
+const paths = await vscode.commands.executeCommand<string[] | undefined>("hugoImageImporter.import", page, images, line);
+```
+
+The page is only changed when you give a line, counting from 0. The result is `undefined` when the page isn't in a Hugo site or nothing is an image.
+
+## The difference with `hugo-pick-image`
+
+[hugo-tools](https://github.com/ChrisWiegman/hugo-tools) has a command that does nearly the same from a terminal. It moves the original and stops when the name is taken. This extension copies the image and picks a free name, such as `photo-1.png`, unless you turn `copyInsteadOfMove` off.
 
 ## License
 

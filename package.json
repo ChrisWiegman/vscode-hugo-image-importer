@@ -37,6 +37,21 @@
 	"main": "./out/src/extension.js",
 	"icon": "assets/icon.png",
 	"contributes": {
+		"commands": [
+			{
+				"command": "hugoImageImporter.import",
+				"title": "Import Images from This Computer…",
+				"category": "Hugo Image Importer"
+			}
+		],
+		"menus": {
+			"commandPalette": [
+				{
+					"command": "hugoImageImporter.import",
+					"when": "editorLangId == markdown"
+				}
+			]
+		},
 		"configuration": {
 			"title": "Hugo Image Importer",
 			"properties": {
