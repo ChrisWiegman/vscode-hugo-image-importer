@@ -135,21 +135,34 @@ export function insertImage(content: string, urlPath: string, alt = "", frontmat
 	return appendMarkdown(content, urlPath, alt);
 }
 
+/** The key can point at a field 1 level down, such as "cover.image". */
 function addToFrontmatter(format: Frontmatter["format"], block: string[], urlPath: string, key: string): string[] | undefined {
-	if (format === "yaml") return addToYaml(block, urlPath, key);
+	const keys = key.split(".");
 
-	if (format === "toml") return addToToml(block, urlPath, key);
+	if (format === "yaml") return addToYaml(block, urlPath, keys);
+
+	if (format === "toml") return addToToml(block, urlPath, keys);
 
 	return undefined;
 }
 
-function addToYaml(block: string[], urlPath: string, key: string): string[] | undefined {
-	const prefix = `${key}:`;
-	const keyLine = block.findIndex((line) => line.startsWith(prefix) && /^(\s|$)/.test(line.slice(prefix.length)));
+function addToYaml(block: string[], urlPath: string, keys: string[], start = 0, end = block.length, indent = ""): string[] | undefined {
+	const prefix = `${indent}${keys[0]}:`;
+	const keyLine = block.findIndex((line, i) => i >= start && i < end && line.startsWith(prefix) && /^(\s|$)/.test(line.slice(prefix.length)));
 
 	if (keyLine === -1) return undefined;
 
 	const value = block[keyLine].slice(prefix.length);
+	const valueEnd = endOfYamlValue(block, keyLine, end, indent);
+
+	if (keys.length > 1) {
+		const child = block.slice(keyLine + 1, valueEnd).find((line) => !isBlankOrComment(line));
+		const childIndent = child === undefined ? "" : leadingWhitespace(child);
+
+		return isBlankOrComment(value) && childIndent.length > indent.length
+			? addToYaml(block, urlPath, keys.slice(1), keyLine + 1, valueEnd, childIndent)
+			: undefined;
+	}
 
 	if (!isBlankOrComment(value)) {
 		const updated = addToInlineValue(value, urlPath);
@@ -157,21 +170,29 @@ function addToYaml(block: string[], urlPath: string, key: string): string[] | un
 		return updated === undefined ? undefined : block.with(keyLine, `${prefix}${updated}`);
 	}
 
-	return addToYamlList(block, keyLine, yamlScalar(urlPath));
+	// Themes that keep the image inside another field expect 1 image there, not a list
+	if (indent && valueEnd === keyLine + 1) return block.with(keyLine, `${prefix} ${yamlScalar(urlPath)}${value.trim() && ` ${value.trim()}`}`);
+
+	return addToYamlList(block, keyLine, valueEnd, indent, yamlScalar(urlPath));
 }
 
-function addToYamlList(block: string[], keyLine: number, item: string): string[] | undefined {
-	// The key's value runs until the next top-level key. List items may legally sit at column 0.
+/** The value runs until the next key at the same level. List items may legally sit at the column of their key. */
+function endOfYamlValue(block: string[], keyLine: number, limit: number, indent: string): number {
+	const belongs = (line: string): boolean => leadingWhitespace(line).length > indent.length || (line.startsWith(indent) && /^-(\s|$)/.test(line.slice(indent.length)));
 	let end = keyLine + 1;
 
-	while (end < block.length && (isBlankOrComment(block[end]) || /^(\s|-(\s|$))/.test(block[end]))) end++;
+	while (end < limit && (isBlankOrComment(block[end]) || belongs(block[end]))) end++;
 
 	// Leave trailing blank lines and comments with whatever follows them
 	while (end > keyLine + 1 && isBlankOrComment(block[end - 1])) end--;
 
+	return end;
+}
+
+function addToYamlList(block: string[], keyLine: number, end: number, keyIndent: string, item: string): string[] | undefined {
 	const firstItem = block.slice(keyLine + 1, end).find((line) => !isBlankOrComment(line));
 
-	if (firstItem === undefined) return block.toSpliced(keyLine + 1, 0, `  - ${item}`);
+	if (firstItem === undefined) return block.toSpliced(keyLine + 1, 0, `${keyIndent}  - ${item}`);
 
 	const indent = firstItem.match(/^(\s*)-(\s|$)/)?.[1];
 
@@ -190,14 +211,23 @@ function addToYamlList(block: string[], keyLine: number, item: string): string[]
 	return block.toSpliced(end, 0, entry);
 }
 
-function addToToml(block: string[], urlPath: string, key: string): string[] | undefined {
+function addToToml(block: string[], urlPath: string, keys: string[]): string[] | undefined {
+	const wanted = keys.join(".");
+	const plain = (name: string): string => name.replace(/\s/g, "");
+	let table = "";
+
 	for (const [i, line] of block.entries()) {
-		// Keys after the first [table] header are no longer top-level
-		if (/^\s*\[/.test(line)) return undefined;
+		if (/^\s*\[/.test(line)) {
+			// Keys below a list of tables, or a table with an unusual name, can't be the one
+			const name = line.match(/^\s*\[\s*([\w-]+(?:\s*\.\s*[\w-]+)*)\s*\]\s*(?:#.*)?$/)?.[1];
 
-		const match = line.match(/^(\s*([\w-]+)\s*=)(.*)$/);
+			table = name === undefined ? "?." : `${plain(name)}.`;
+			continue;
+		}
 
-		if (match?.[2] !== key) continue;
+		const match = line.match(/^(\s*([\w-]+(?:\s*\.\s*[\w-]+)*)\s*=)(.*)$/);
+
+		if (!match || table + plain(match[2]) !== wanted) continue;
 
 		const updated = addToInlineValue(match[3], urlPath);
 

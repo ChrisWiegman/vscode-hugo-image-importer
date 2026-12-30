@@ -31,7 +31,7 @@ The workspace must contain a Hugo configuration file (`hugo` or `config`, as `.t
 | `hugoImageImporter.imagesDir` | `assets/images` | Path to the Hugo images directory, relative to the root of the site. Supports both `assets/` (Hugo Pipes) and `static/` directories. Ignored when `usePageBundle` is true. |
 | `hugoImageImporter.organizeByDate` | `true` | When true, images are placed in a `YYYY/MM/` subdirectory beneath `imagesDir`. When false, images are placed directly in `imagesDir`. Ignored when `usePageBundle` is true. |
 | `hugoImageImporter.usePageBundle` | `false` | When true, the image is placed in the same directory as the markdown file (Hugo leaf bundle mode) and referenced with a relative path. The `imagesDir` and `organizeByDate` settings are ignored. |
-| `hugoImageImporter.frontmatterKey` | `images` | The YAML or TOML frontmatter key used for the featured/hero image array. Change to `image`, `cover`, `thumbnail`, etc. to match your theme's schema. Only used when dropping into the frontmatter. |
+| `hugoImageImporter.frontmatterKey` | `images` | The YAML or TOML frontmatter key used for the featured/hero image array. Change to `image`, `cover`, `thumbnail`, etc. to match your theme's schema, or `cover.image` for a field 1 level down. Only used when dropping into the frontmatter. |
 | `hugoImageImporter.copyInsteadOfMove` | `true` | When true (default), the source image is copied and the original is preserved. When false, the image is moved to the destination. |
 
 ### Image directory options
@@ -62,6 +62,14 @@ images:
 If the frontmatter has no `images:` key, the image falls through to a `![]()` tag at the end of the body instead.
 
 Inline arrays (`images: ["/a.png"]`) work in both YAML and TOML. The image also falls through to the body when the key already holds a single value (`image: /a.png`), a nested map or a TOML array spanning several lines, and for JSON frontmatter, so existing frontmatter is never overwritten.
+
+With `frontmatterKey` set to a field inside another, such as `cover.image`, an empty one is filled in:
+
+```yaml
+cover:
+  image: /images/2025/08/hero.png # added by extension
+  alt: A desk
+```
 
 ### Drop in the body → inline markdown tag
 

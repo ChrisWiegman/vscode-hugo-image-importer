@@ -402,6 +402,43 @@ describe("insertImageAtLine — frontmatter shapes", () => {
 		it(`falls back to the body: ${name}`, () => assert.strictEqual(add(before), inBody(before)));
 	}
 
+	const nested: Array<[string, string, string]> = [
+		["empty string", "title: x\ncover:\n  image: \"\"\n  alt: y", "title: x\ncover:\n  image: \"/b.png\"\n  alt: y"],
+		["no value", "cover:\n  image:\n  alt: y", "cover:\n  image: /b.png\n  alt: y"],
+		["no value with a comment", "cover:\n    image: # hero", "cover:\n    image: /b.png # hero"],
+		["list", "cover:\n  image:\n    - /a.png\n  alt: y", "cover:\n  image:\n    - /a.png\n    - /b.png\n  alt: y"],
+		["unindented list", "cover:\n  image:\n  - /a.png\n  alt: y", "cover:\n  image:\n  - /a.png\n  - /b.png\n  alt: y"],
+		["same name at the top", "image: /x.png\ncover:\n  # hero\n  image: \"\"", "image: /x.png\ncover:\n  # hero\n  image: \"/b.png\""],
+	];
+
+	for (const [name, before, after] of nested) {
+		it(`updates a nested field: ${name}`, () => assert.strictEqual(add(before, "cover.image"), page(after)));
+	}
+
+	const nestedUntouched: Array<[string, string]> = [
+		["already filled in", "cover:\n  image: /a.png"],
+		["missing", "cover:\n  alt: y\nimage: \"\""],
+		["deeper than asked for", "cover:\n  other:\n    image: \"\""],
+		["parent on 1 line", "cover: { image: \"\" }"],
+		["parent without fields", "cover:\nimage: \"\""],
+	];
+
+	for (const [name, before] of nestedUntouched) {
+		it(`falls back to the body for a nested field: ${name}`, () => assert.strictEqual(add(before, "cover.image"), inBody(before)));
+	}
+
+	it("updates a nested TOML field in a table or with a dotted key", () => {
+		const toml = (frontmatter: string) => `+++\n${frontmatter}\n+++\nBody.`;
+		const addToml = (frontmatter: string) => insertImageAtLine(toml(frontmatter), "/b.png", 1, "", "cover.image");
+
+		assert.strictEqual(addToml("image = \"\"\n[ cover ] # hero\nimage = \"\""), toml("image = \"\"\n[ cover ] # hero\nimage = \"/b.png\""));
+		assert.strictEqual(addToml("cover.image = []"), toml("cover.image = [\"/b.png\"]"));
+
+		for (const other of ["[[cover]]\nimage = \"\"", "[other]\ncover.image = \"\"", "[cover.x]\nimage = \"\""]) {
+			assert.strictEqual(addToml(other), `${toml(other)}\n\n![](/b.png)\n`);
+		}
+	});
+
 	it("quotes paths that are not plain YAML", () => {
 		const result = insertImageAtLine(page("images:"), "/my photo: 1.png", 1);
 		assert.ok(result.includes("  - \"/my photo: 1.png\""), result);

@@ -20,7 +20,7 @@ suite("Drop provider", () => {
 	});
 
 	teardown(async () => {
-		for (const key of ["usePageBundle", "copyInsteadOfMove", "imagesDir"]) {
+		for (const key of ["usePageBundle", "copyInsteadOfMove", "imagesDir", "frontmatterKey"]) {
 			await config().update(key, undefined, vscode.ConfigurationTarget.Workspace);
 		}
 		await vscode.commands.executeCommand("workbench.action.closeAllEditors");
@@ -157,6 +157,13 @@ suite("Drop provider", () => {
 		await config().update("imagesDir", "../elsewhere", vscode.ConfigurationTarget.Workspace);
 		const doc = await openPost("One.\n");
 		assert.strictEqual(await provide(doc, 0, uriList(writeImage(sourceDir, "a.png"))), undefined);
+	});
+
+	test("fills a field inside another field", async () => {
+		await config().update("frontmatterKey", "cover.image", vscode.ConfigurationTarget.Workspace);
+		const doc = await openPost("---\ncover:\n  image: \"\"\n---\n\nBody.\n");
+		await drop(doc, 0, uriList(writeImage(sourceDir, "a.png")));
+		assert.strictEqual(doc.getText(), `---\ncover:\n  image: "/images/${month}/a.png"\n---\n\nBody.\n`);
 	});
 
 	test("ignores files that are not images", async () => {
