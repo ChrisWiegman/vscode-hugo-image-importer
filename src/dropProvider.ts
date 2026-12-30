@@ -2,6 +2,9 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { insertImagesAtLine, isSupportedImageExtension, sanitizeFilename, urlFromImagesDir, urlFromPageBundle } from "./hugoContent";
 
+/** Cloudflare Pages and others refuse larger files. */
+const MAX_IMAGE_SIZE = 25 * 1024 * 1024;
+
 const HUGO_CONFIG_FILES = ["hugo", "config", "config/_default/hugo", "config/_default/config"]
 	.flatMap((name) => ["toml", "yaml", "yml", "json"].map((ext) => `${name}.${ext}`));
 
@@ -122,11 +125,12 @@ async function resolveDestUri(dirUri: vscode.Uri, name: string, reserved: Set<st
 	throw new Error(`could not find a unique filename for ${name}`);
 }
 
-async function addImport(edit: vscode.WorkspaceEdit, image: DroppedImage, destUri: vscode.Uri, copy: boolean): Promise<void> {
+/** Adds the file to the edit and returns its size. */
+async function addImport(edit: vscode.WorkspaceEdit, image: DroppedImage, destUri: vscode.Uri, copy: boolean): Promise<number> {
 	if (!copy && image.uri && (await exists(image.uri))) {
 		edit.renameFile(image.uri, destUri, { overwrite: false });
 
-		return;
+		return (await vscode.workspace.fs.stat(image.uri)).size;
 	}
 
 	const contents = image.file
@@ -134,6 +138,8 @@ async function addImport(edit: vscode.WorkspaceEdit, image: DroppedImage, destUr
 		: image.uri && (await vscode.workspace.fs.readFile(image.uri));
 
 	if (contents) edit.createFile(destUri, { overwrite: false, contents });
+
+	return contents?.length ?? 0;
 }
 
 /** Replaces only the part of the document that differs. */
@@ -194,6 +200,7 @@ async function addImages(edit: vscode.WorkspaceEdit, document: vscode.TextDocume
 	}
 
 	const reserved = new Set<string>();
+	const tooLarge: string[] = [];
 	const urls: string[] = [];
 	let imported = 0;
 
@@ -208,8 +215,16 @@ async function addImages(edit: vscode.WorkspaceEdit, document: vscode.TextDocume
 		const dest = await resolveDestUri(destDir, sanitizeFilename(image.name), reserved);
 
 		imported++;
-		await addImport(edit, image, dest.uri, copy);
+
+		if (await addImport(edit, image, dest.uri, copy) > MAX_IMAGE_SIZE) tooLarge.push(dest.name);
+
 		urls.push(imagesRoot ? urlFromImagesDir(imagesDir, dest.name, subpath) : urlFromPageBundle(dest.name));
+	}
+
+	if (tooLarge.length > 0) {
+		void vscode.window.showWarningMessage(
+			`Hugo Image Importer: ${tooLarge.join(", ")} ${tooLarge.length === 1 ? "is" : "are"} larger than 25 MB, which some hosts refuse. Make ${tooLarge.length === 1 ? "it" : "them"} smaller before you publish the page.`,
+		);
 	}
 
 	return { urls, imported };

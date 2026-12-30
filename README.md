@@ -26,6 +26,8 @@ The workspace must contain a Hugo configuration file (`hugo` or `config`, as `.t
 
 You can also place the cursor and run **Hugo Image Importer: Import Images from This Computer…** from the Command Palette, which does the same without dragging.
 
+An image larger than 25 MB is imported with a warning, as some hosts refuse files of that size.
+
 ## Configuration
 
 | Setting | Default | Description |

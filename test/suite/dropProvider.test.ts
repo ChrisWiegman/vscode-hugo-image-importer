@@ -166,6 +166,28 @@ suite("Drop provider", () => {
 		assert.strictEqual(doc.getText(), `---\ncover:\n  image: "/images/${month}/a.png"\n---\n\nBody.\n`);
 	});
 
+	test("warns about an image some hosts refuse", async () => {
+		const shown: string[] = [];
+		const original = vscode.window.showWarningMessage;
+		const doc = await openPost("One.\n");
+		const large = writeImage(sourceDir, "large.png");
+		fs.truncateSync(large.fsPath, 25 * 1024 * 1024 + 1);
+		(vscode.window as { showWarningMessage: unknown }).showWarningMessage = async (message: string) => void shown.push(message);
+
+		try {
+			await provide(doc, 0, uriList(writeImage(sourceDir, "small.png")));
+			assert.deepStrictEqual(shown, []);
+			await provide(doc, 0, uriList(large));
+			await config().update("copyInsteadOfMove", false, vscode.ConfigurationTarget.Workspace);
+			await provide(doc, 0, uriList(large));
+		} finally {
+			(vscode.window as { showWarningMessage: unknown }).showWarningMessage = original;
+		}
+
+		assert.strictEqual(shown.length, 2);
+		assert.match(shown[0], /large\.png is larger than 25 MB/);
+	});
+
 	test("imports for other extensions and only changes the page when asked", async () => {
 		const doc = await openPost("One.\nTwo.\n");
 		const run = (...args: unknown[]) => vscode.commands.executeCommand<string[] | undefined>("hugoImageImporter.import", doc.uri, ...args);
