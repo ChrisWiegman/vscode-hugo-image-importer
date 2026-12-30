@@ -11,7 +11,7 @@ A VS Code extension that streamlines adding images to Hugo content. Drag an imag
 
 ## Requirements
 
-The workspace must contain a Hugo configuration file (`hugo` or `config`, as `.toml`, `.yaml`, `.yml` or `.json`) at the root or under `config/_default/`. The extension is a no-op outside Hugo sites.
+The workspace must contain a Hugo configuration file (`hugo` or `config`, as `.toml`, `.yaml`, `.yml` or `.json`) at the root of the site or under `config/_default/`. The site can be a subfolder of your workspace. The extension is a no-op outside Hugo sites.
 
 ## Supported formats
 
@@ -28,7 +28,7 @@ The workspace must contain a Hugo configuration file (`hugo` or `config`, as `.t
 
 | Setting | Default | Description |
 |---|---|---|
-| `hugoImageImporter.imagesDir` | `assets/images` | Path to the Hugo images directory, relative to the workspace root. Supports both `assets/` (Hugo Pipes) and `static/` directories. Ignored when `usePageBundle` is true. |
+| `hugoImageImporter.imagesDir` | `assets/images` | Path to the Hugo images directory, relative to the root of the site. Supports both `assets/` (Hugo Pipes) and `static/` directories. Ignored when `usePageBundle` is true. |
 | `hugoImageImporter.organizeByDate` | `true` | When true, images are placed in a `YYYY/MM/` subdirectory beneath `imagesDir`. When false, images are placed directly in `imagesDir`. Ignored when `usePageBundle` is true. |
 | `hugoImageImporter.usePageBundle` | `false` | When true, the image is placed in the same directory as the markdown file (Hugo leaf bundle mode) and referenced with a relative path. The `imagesDir` and `organizeByDate` settings are ignored. |
 | `hugoImageImporter.frontmatterKey` | `images` | The YAML or TOML frontmatter key used for the featured/hero image array. Change to `image`, `cover`, `thumbnail`, etc. to match your theme's schema. Only used when dropping into the frontmatter. |

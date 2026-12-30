@@ -44,7 +44,7 @@
 					"type": "string",
 					"scope": "resource",
 					"default": "assets/images",
-					"description": "Path to the Hugo images directory, relative to the workspace root. Supports both assets/ (Hugo Pipes) and static/ directories. Images are placed directly in this path or in a YYYY/MM/ subdirectory when organizeByDate is enabled. Ignored when usePageBundle is true."
+					"description": "Path to the Hugo images directory, relative to the root of the site. Supports both assets/ (Hugo Pipes) and static/ directories. Images are placed directly in this path or in a YYYY/MM/ subdirectory when organizeByDate is enabled. Ignored when usePageBundle is true."
 				},
 				"hugoImageImporter.organizeByDate": {
 					"type": "boolean",

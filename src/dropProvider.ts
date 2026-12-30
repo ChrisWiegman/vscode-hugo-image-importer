@@ -23,6 +23,17 @@ async function isHugoSite(uri: vscode.Uri): Promise<boolean> {
 	return found.includes(true);
 }
 
+/** The site the page belongs to, which can be in a subfolder of the workspace. */
+async function findSite(document: vscode.Uri, workspace: vscode.Uri): Promise<vscode.Uri | undefined> {
+	for (let dir = vscode.Uri.joinPath(document, ".."); relativeWithin(workspace, dir) !== undefined; dir = vscode.Uri.joinPath(dir, "..")) {
+		if (await isHugoSite(dir)) return dir;
+
+		if (dir.path === workspace.path || dir.path === "/") return undefined;
+	}
+
+	return undefined;
+}
+
 interface DroppedImage {
 	name: string;
 	/** Missing when the image was dropped from somewhere without a path, such as a browser window. */
@@ -158,14 +169,16 @@ export class HugoImageDropProvider implements vscode.DocumentDropEditProvider {
 	): Promise<vscode.DocumentDropEdit | undefined> {
 		const wsFolder = vscode.workspace.getWorkspaceFolder(document.uri);
 
-		if (!wsFolder || !(await isHugoSite(wsFolder.uri))) return undefined;
+		const site = wsFolder && await findSite(document.uri, wsFolder.uri);
+
+		if (!site) return undefined;
 
 		const images = await getDroppedImages(dataTransfer, document.uri.scheme);
 
 		if (images.length === 0 || token.isCancellationRequested) return undefined;
 
 		try {
-			const edit = await this.createEdit(document, position, images, wsFolder.uri);
+			const edit = await this.createEdit(document, position, images, site);
 
 			return token.isCancellationRequested ? undefined : edit;
 		} catch (err) {
@@ -200,7 +213,7 @@ export class HugoImageDropProvider implements vscode.DocumentDropEditProvider {
 			imagesRoot = vscode.Uri.joinPath(siteRoot, imagesDir);
 
 			if (!relativeWithin(siteRoot, imagesRoot)) {
-				throw new Error("imagesDir setting must be a directory within the workspace root");
+				throw new Error("imagesDir setting must be a directory within the site");
 			}
 
 			if (config.get<boolean>("organizeByDate", true)) {

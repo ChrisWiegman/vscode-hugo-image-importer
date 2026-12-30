@@ -82,6 +82,19 @@ suite("Drop provider", () => {
 		assert.ok(fs.existsSync(source.fsPath), "Source should be kept");
 	});
 
+	test("finds a site in a subfolder of the workspace", async () => {
+		const site = path.join(root, "content", "nested");
+		const file = path.join(site, "content", "a.md");
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(path.join(site, "hugo.toml"), "");
+		fs.writeFileSync(file, "One.\n");
+		const doc = await vscode.workspace.openTextDocument(file);
+		await vscode.window.showTextDocument(doc);
+		await drop(doc, 0, uriList(writeImage(sourceDir, "a.png")));
+		assert.strictEqual(doc.getText(), `![](/images/${month}/a.png)\nOne.\n`);
+		assert.ok(fs.existsSync(path.join(site, "assets/images", month, "a.png")));
+	});
+
 	test("moves the image when copying is off", async () => {
 		await config().update("copyInsteadOfMove", false, vscode.ConfigurationTarget.Workspace);
 		const doc = await openPost("One.\n");
