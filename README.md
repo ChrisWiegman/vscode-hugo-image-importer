@@ -2,6 +2,8 @@
 
 A VS Code extension that streamlines adding images to Hugo content. Drag an image file from your file manager or VS Code's Explorer onto any open Hugo markdown file and the extension handles the rest automatically.
 
+This is an independent project. It isn't affiliated with or endorsed by the [Hugo](https://gohugo.io) project.
+
 ## What it does
 
 1. **Copies** the image into `assets/images/YYYY/MM/` (using today's date). The destination is [configurable](#configuration). The original file is preserved in its source location. An image that is already in the images directory is referenced where it is.
