@@ -42,6 +42,8 @@ export function urlFromPageBundle(filename: string): string {
 
 interface Frontmatter {
 	format: "yaml" | "toml" | "json";
+	/** Index of the line holding the opening delimiter. */
+	startLine: number;
 	/** Index of the line holding the closing delimiter. */
 	endLine: number;
 }
@@ -50,28 +52,80 @@ function detectEol(content: string): string {
 	return content.includes("\r\n") ? "\r\n" : "\n";
 }
 
+/** Hugo skips plain spaces, tabs and blank lines before the frontmatter, and closes it at any line that starts with the delimiter. */
 function findFrontmatter(lines: string[]): Frontmatter | undefined {
-	const first = lines[0].trimEnd();
-	let format: Frontmatter["format"];
-	let closing: string;
+	const text = (i: number): string => (i === 0 ? lines[0].replace(/^\ufeff/, "") : lines[i]).replace(/^[ \t\f\v\r]+/, "");
+	const startLine = lines.findIndex((_, i) => text(i));
 
-	if (first === "---") {
-		format = "yaml";
-		closing = "---";
-	} else if (first === "+++") {
-		format = "toml";
-		closing = "+++";
-	} else if (/^\{(?!\{)/.test(first)) {
-		// "{{" would be a shortcode, not JSON
-		format = "json";
-		closing = "}";
-	} else {
-		return undefined;
+	if (startLine === -1) return undefined;
+
+	const first = text(startLine).trimEnd();
+
+	// "{{" would be a shortcode, not JSON
+	if (/^\{(?!\{)/.test(first)) {
+		const json = [first, ...lines.slice(startLine + 1)].join("\n");
+		const end = endOfValue(json, "json");
+
+		return end === undefined ? undefined : { format: "json", startLine, endLine: startLine + countLineBreaks(json.slice(0, end)) };
 	}
 
-	const endLine = lines.findIndex((line, i) => i > 0 && line.trimEnd() === closing);
+	if (first !== "---" && first !== "+++") return undefined;
 
-	return endLine === -1 ? undefined : { format, endLine };
+	const endLine = lines.findIndex((line, i) => i > startLine && line.startsWith(first));
+
+	return endLine === -1 ? undefined : { format: first === "---" ? "yaml" : "toml", startLine, endLine };
+}
+
+function countLineBreaks(text: string): number {
+	return text.split("\n").length - 1;
+}
+
+const STRINGS: Record<Frontmatter["format"], RegExp> = {
+	yaml: /"(?:\\[\s\S]|[^"\\])*"|'(?:''|[^'])*'/y,
+	toml: /"""(?:\\[\s\S]|[^\\])*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'[^'\n]*'/y,
+	json: /"(?:\\.|[^"\\])*"/y,
+};
+
+/** Where the string, array or map at the start of the text ends, or undefined when it isn't closed. */
+function endOfValue(text: string, format: Frontmatter["format"]): number | undefined {
+	const strings = STRINGS[format];
+	let depth = 0;
+	let previous = "";
+
+	for (let i = 0; i < text.length; i++) {
+		const char = text[i];
+
+		if (/["']/.test(char) && /^[[{,:=]?$/.test(previous)) {
+			// Elsewhere a quote is part of a word, as in [it's.png]
+			strings.lastIndex = i;
+			const string = strings.exec(text)?.[0];
+
+			if (string === undefined) return undefined;
+
+			i += string.length - 1;
+		} else if (/[&!]/.test(char) && /^[[{,:]?$/.test(previous)) {
+			// A YAML anchor or tag, which can have a quote after it
+			while (/[^\s,[\]{}]/.test(text[i + 1] ?? " ")) i++;
+
+			continue;
+		} else if (char === "#" && (format === "toml" || /[\s[\]{},"']/.test(text[i - 1]))) {
+			i = text.indexOf("\n", i);
+
+			if (i === -1) return undefined;
+
+			continue;
+		} else if (/[[{]/.test(char)) {
+			depth++;
+		} else if (/[\]}]/.test(char)) {
+			depth--;
+		}
+
+		if (depth === 0) return i + 1;
+
+		if (/\S/.test(char)) previous = char;
+	}
+
+	return undefined;
 }
 
 export function isInFrontmatter(content: string, line: number): boolean {
@@ -197,11 +251,11 @@ export function insertImage(content: string, urlPath: string, alt = "", frontmat
 	const frontmatter = findFrontmatter(lines);
 
 	if (frontmatter) {
-		const block = lines.slice(1, frontmatter.endLine);
+		const block = lines.slice(frontmatter.startLine + 1, frontmatter.endLine);
 		const updated = addToFrontmatter(frontmatter.format, block, urlPath, frontmatterKey);
 
 		if (updated) {
-			return [lines[0], ...updated, ...lines.slice(frontmatter.endLine)].join(detectEol(content));
+			return [...lines.slice(0, frontmatter.startLine + 1), ...updated, ...lines.slice(frontmatter.endLine)].join(detectEol(content));
 		}
 	}
 

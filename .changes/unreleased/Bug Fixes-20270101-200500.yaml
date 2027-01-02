@@ -1,0 +1,3 @@
+kind: Bug Fixes
+body: Recognize all frontmatter that Hugo does, such as JSON in any layout, frontmatter below a blank line and longer closing delimiters
+time: 2027-01-01T20:05:00.000000-06:00

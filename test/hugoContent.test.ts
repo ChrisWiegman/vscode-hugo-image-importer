@@ -477,9 +477,26 @@ describe("insertImageAtLine — frontmatter shapes", () => {
 		assert.ok(result.includes("  - \"/my photo: 1.png\""), result);
 	});
 
-	it("does not mistake a longer dash line for the closing delimiter", () => {
-		const doc = "---\ntitle: x\n----\nimages:\n---\nBody.";
-		assert.strictEqual(insertImageAtLine(doc, "/b.png", 3), "---\ntitle: x\n----\nimages:\n  - /b.png\n---\nBody.");
+	it("closes the frontmatter where Hugo does, at any line that starts with the delimiter", () => {
+		for (const closing of ["----", "--- x"]) {
+			assert.strictEqual(insertImageAtLine(`---\nimages:\n${closing}\nBody.`, "/b.png", 1), `---\nimages:\n  - /b.png\n${closing}\nBody.`);
+			assert.strictEqual(insertImageAtLine(`---\ntitle: x\n${closing}\nimages:\n---\n`, "/b.png", 3), `---\ntitle: x\n${closing}\nimages:\n---\n\n![](/b.png)\n`);
+		}
+	});
+
+	it("finds frontmatter below blank lines", () => {
+		for (const line of [0, 1, 2]) {
+			assert.strictEqual(insertImageAtLine("\n---\nimages: []\n---\nBody.", "/b.png", line), "\n---\nimages: [\"/b.png\"]\n---\nBody.");
+		}
+	});
+
+	it("leaves text below characters that Hugo doesn't skip in the body", () => {
+		for (const start of ["\u00a0\n", "\u2003\n", "\u3000\n", "\n\ufeff"]) {
+			const doc = `${start}---\nimages: []\n---\n`;
+			assert.strictEqual(insertImageAtLine(doc, "/b.png", 2), `${start}---\nimages: []\n---\n\n![](/b.png)\n`);
+		}
+
+		assert.strictEqual(insertImageAtLine("\ufeff\n \t---\nimages: []\n---\n", "/b.png", 2), "\ufeff\n \t---\nimages: [\"/b.png\"]\n---\n");
 	});
 
 	it("keeps CRLF line endings", () => {
@@ -503,6 +520,17 @@ describe("insertImageAtLine — frontmatter shapes", () => {
 	it("never writes markdown into JSON frontmatter", () => {
 		const doc = "{\n  \"title\": \"x\"\n}\n\nBody.";
 		assert.strictEqual(insertImageAtLine(doc, "/b.png", 1), `${doc}\n\n![](/b.png)\n`);
+	});
+
+	it("finds the end of JSON frontmatter in any layout", () => {
+		for (const json of ["{\"title\":\"x\"}", "{\n\"title\":\"}\\\"{\",\n\"images\":[]}", "{\n\"a\": {\n\"b\":1\n}\n,\"c\":2\n  }"]) {
+			const doc = `${json}\nBody.`;
+			const end = json.split("\n").length;
+
+			for (let line = 0; line < end; line++) assert.strictEqual(insertImageAtLine(doc, "/b.png", line), `${doc}\n\n![](/b.png)\n`);
+
+			assert.strictEqual(insertImageAtLine(doc, "/b.png", end), `${doc}\n\n![](/b.png)\n`);
+		}
 	});
 });
 
