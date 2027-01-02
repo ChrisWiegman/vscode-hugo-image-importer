@@ -5,6 +5,9 @@ import { insertImagesAtLine, isSupportedImageExtension, sanitizeFilename, urlFro
 /** Cloudflare Pages and others refuse larger files. */
 const MAX_IMAGE_SIZE = 25 * 1024 * 1024;
 
+/** What most file systems allow. */
+const MAX_NAME_LENGTH = 255;
+
 const HUGO_CONFIG_FILES = ["hugo", "config", "config/_default/hugo", "config/_default/config"]
 	.flatMap((name) => ["toml", "yaml", "yml", "json"].map((ext) => `${name}.${ext}`));
 
@@ -112,7 +115,8 @@ async function resolveDestUri(dirUri: vscode.Uri, name: string, reserved: Set<st
 	const base = path.basename(name, ext);
 
 	for (let i = 0; i <= 99; i++) {
-		const candidate = i === 0 ? name : `${base}-${i}${ext}`;
+		const suffix = `${i === 0 ? "" : `-${i}`}${ext}`;
+		const candidate = `${base.slice(0, MAX_NAME_LENGTH - suffix.length)}${suffix}`;
 		const uri = vscode.Uri.joinPath(dirUri, candidate);
 
 		if (!reserved.has(candidate) && !(await exists(uri))) {

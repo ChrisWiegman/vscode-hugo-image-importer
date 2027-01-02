@@ -29,6 +29,8 @@ suite("Drop provider", () => {
 		fs.rmSync(path.join(root, "content"), { recursive: true, force: true });
 	});
 
+	const runImport = (page: vscode.Uri, ...args: unknown[]) => vscode.commands.executeCommand<string[] | undefined>("hugoImageImporter.import", page, ...args);
+
 	function writeImage(dir: string, name: string): vscode.Uri {
 		const file = path.join(dir, name);
 		fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -202,6 +204,13 @@ suite("Drop provider", () => {
 		assert.deepStrictEqual(await run([source], 1), [`/images/${month}/my-photo-1.png`]);
 		assert.strictEqual(doc.getText(), `One.\nTwo.\n\n![](/images/${month}/my-photo-1.png)\n`);
 		assert.strictEqual(await run([vscode.Uri.file("/tmp/notes.txt")]), undefined);
+	});
+
+	test("shortens a long name to fit a number", async () => {
+		const doc = await openPost("One.\n");
+		const long = writeImage(sourceDir, `${"a".repeat(251)}.png`);
+		await runImport(doc.uri, [long]);
+		assert.deepStrictEqual(await runImport(doc.uri, [long]), [`/images/${month}/${"a".repeat(249)}-1.png`]);
 	});
 
 	test("ignores files that are not images", async () => {
