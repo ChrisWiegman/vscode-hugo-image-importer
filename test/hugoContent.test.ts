@@ -598,5 +598,6 @@ describe("insertImagesAtLine", () => {
 
 	it("encodes characters that would break a markdown link", () => {
 		assert.strictEqual(insertImagesAtLine("", ["/my photo (1).png"], 0), "![](/my%20photo%20%281%29.png)\n");
+		assert.strictEqual(insertImagesAtLine("", ["shot 12:30.png"], 0), "![](./shot%2012:30.png)\n");
 	});
 });

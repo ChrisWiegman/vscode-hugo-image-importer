@@ -1,0 +1,3 @@
+kind: Bug Fixes
+body: Fix broken references to images in a page bundle with a colon in their name
+time: 2027-01-01T20:09:00.000000-06:00
