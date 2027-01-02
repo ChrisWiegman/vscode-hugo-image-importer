@@ -205,7 +205,14 @@ function addContentChange(edit: vscode.WorkspaceEdit, document: vscode.TextDocum
 export async function siteOf(page: vscode.Uri): Promise<vscode.Uri | undefined> {
 	const folder = vscode.workspace.getWorkspaceFolder(page);
 
-	return folder && findSite(page, folder.uri);
+	if (!folder) return undefined;
+
+	// A workspace can have both a site and a folder of that site
+	const outermost = (vscode.workspace.workspaceFolders ?? [])
+		.map(({ uri }) => uri)
+		.reduce((outer, uri) => relativeWithin(uri, outer) === undefined ? outer : uri, folder.uri);
+
+	return findSite(page, outermost);
 }
 
 function textSetting(page: vscode.Uri, name: string, fallback: string): string {

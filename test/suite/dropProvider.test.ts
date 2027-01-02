@@ -319,6 +319,23 @@ suite("Drop provider", () => {
 		}
 	});
 
+	test("finds the site when a folder of it is in the workspace too", async () => {
+		const doc = await openPost("One.\n");
+		const site = vscode.Uri.file(root);
+		const content = vscode.Uri.joinPath(site, "content");
+		const folders = [site, content].map((uri, index) => ({ uri, index, name: String(index) }));
+		const original = Object.getOwnPropertyDescriptors(vscode.workspace);
+		Object.defineProperty(vscode.workspace, "workspaceFolders", { configurable: true, get: () => folders });
+		Object.defineProperty(vscode.workspace, "getWorkspaceFolder", { configurable: true, value: () => folders[1] });
+
+		try {
+			assert.strictEqual((await siteOf(doc.uri))?.path, site.path);
+		} finally {
+			Object.defineProperty(vscode.workspace, "workspaceFolders", original.workspaceFolders);
+			Object.defineProperty(vscode.workspace, "getWorkspaceFolder", original.getWorkspaceFolder);
+		}
+	});
+
 	test("ignores files that are not images", async () => {
 		const doc = await openPost("One.\n");
 		assert.strictEqual(await provide(doc, 0, uriList(vscode.Uri.file("/tmp/notes.txt"))), undefined);
