@@ -9,7 +9,7 @@ This is an independent project. It isn't affiliated with or endorsed by the [Hug
 1. **Copies** the image into `assets/images/YYYY/MM/` (using today's date). The destination is [configurable](#configuration). The original file is preserved in its source location. An image that is already in the images directory is referenced where it is.
 2. **Inserts** the reference based on where you drop:
    - **Drop in the frontmatter** — if an `images:` array exists, the URL is appended to it (featured/hero image); otherwise a `![]()` tag is appended to the body.
-   - **Drop in the body** — a `![]()` markdown tag is inserted at the line where you drop it.
+   - **Drop in the body** — a `![]()` markdown tag is added below the paragraph you drop it on, as a paragraph of its own.
 
 ## Requirements
 
@@ -23,7 +23,7 @@ The workspace must contain a Hugo configuration file (`hugo` or `config`, as `.t
 
 1. Open your Hugo site folder in VS Code.
 2. Open a markdown content file.
-3. Drag an image from Finder/Explorer (or VS Code's file explorer) and drop it onto the open editor. Drop in the **frontmatter** to add to the `images:` array; drop in the **body** to insert an inline `![]()` tag.
+3. Drag an image from Finder/Explorer (or VS Code's file explorer) and drop it onto the open editor. Drop in the **frontmatter** to add to the `images:` array; drop in the **body** to insert a `![]()` tag.
 4. The extension copies the file and updates the document. If VS Code shows a drop widget with multiple options, choose **"Import as Hugo image"**.
 
 You can also place the cursor and run **Hugo Image Importer: Import Images from This Computer…** from the Command Palette, which does the same without dragging.
@@ -79,7 +79,7 @@ cover:
 
 ### Drop in the body → inline markdown tag
 
-When you drop anywhere below the closing `---`, a standard markdown image tag is inserted at the line where you drop — regardless of whether an `images:` array exists in the frontmatter:
+When you drop anywhere below the closing `---`, a standard markdown image tag is inserted below the paragraph, list or code block at that line, or right there on a blank line — regardless of whether an `images:` array exists in the frontmatter:
 
 ```markdown
 ---
@@ -91,8 +91,11 @@ images:
 Existing body content.
 
 ![](/images/2025/08/new-photo.png)
+
 More body content.
 ```
+
+Each image gets blank lines around it, so that it's a paragraph of its own. Between the steps of a list with blank lines, the image becomes part of the step above it, so the numbering carries on.
 
 ## For other extensions
 
@@ -102,7 +105,7 @@ The `hugoImageImporter.import` command takes the page and the images as `vscode.
 const paths = await vscode.commands.executeCommand<string[] | undefined>("hugoImageImporter.import", page, images, line);
 ```
 
-The page is only changed when you give a line, counting from 0. The result is `undefined` when the page isn't in a Hugo site or nothing is an image.
+The page is only changed when you give a line, counting from 0, which works like dropping the images on that line. The result is `undefined` when the page isn't in a Hugo site or nothing is an image.
 
 ## The difference with `hugo-pick-image`
 

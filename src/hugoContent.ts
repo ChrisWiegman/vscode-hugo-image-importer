@@ -87,14 +87,87 @@ export function appendMarkdown(content: string, urlPath: string, alt = ""): stri
 	return `${content.trimEnd()}${eol}${eol}${markdownImage(urlPath, alt)}${eol}`;
 }
 
-export function insertAtBodyLine(content: string, urlPath: string, dropLine: number, alt = ""): string {
-	const eol = detectEol(content);
+/** The code blocks between fences, as the index of their first and last line. */
+function findCodeBlocks(lines: string[], start: number): Array<[number, number]> {
+	const blocks: Array<[number, number]> = [];
+
+	for (let i = start; i < lines.length; i++) {
+		const fence = lines[i].match(/^(?:\s|>|[-*+]\s|\d+[.)]\s)*(`{3,}(?=[^`]*$)|~{3,})/)?.[1];
+
+		if (!fence) continue;
+
+		const end = lines.findIndex((line, j) => j > i && new RegExp(`^[\\s>]*${fence[0]}{${fence.length},}\\s*$`).test(line));
+
+		if (end === -1) continue;
+
+		blocks.push([i, end]);
+		i = end;
+	}
+
+	return blocks;
+}
+
+/** The column after the white space and list marker a line starts with. */
+function contentColumn(line: string): number {
+	const start = line.match(/^\s*(?:(?:[-*+]|\d+[.)])\s+)?/)?.[0] ?? "";
+
+	return [...start].reduce((column, char) => char === "\t" ? column + 4 - column % 4 : column + 1, 0);
+}
+
+/** What keeps a paragraph before the line in the list item above it, when that list goes on below. */
+function listIndent(lines: string[], start: number, at: number): string {
+	const isItem = (line: string): boolean => /^\s*(?:[-*+]|\d+[.)])\s/.test(line);
+	const next = lines.slice(at).find((line) => line.trim());
+
+	if (next === undefined || (!isItem(next) && !/^\s/.test(next))) return "";
+
+	for (let i = at - 1; i >= start; i--) {
+		if (isItem(lines[i])) {
+			if (isItem(next) || contentColumn(next) >= contentColumn(lines[i])) return " ".repeat(contentColumn(lines[i]));
+		} else if (/^\S/.test(lines[i]) && (/^[#>`~]/.test(lines[i]) || !lines[i - 1]?.trim())) {
+			// Other text right below an item is more of that item
+			break;
+		}
+	}
+
+	return "";
+}
+
+/** Puts each tag in a paragraph of its own, below the paragraph, list or code block at the line. */
+function insertIntoBody(content: string, tags: string[], dropLine: number): string {
 	const lines = content.split(/\r?\n/);
-	const insertAt = Math.max(0, Math.min(dropLine, lines.length));
+	const start = (findFrontmatter(lines)?.endLine ?? -1) + 1;
+	const codeBlocks = findCodeBlocks(lines, start);
+	let at = Math.max(start, Math.min(dropLine, lines.length));
 
-	lines.splice(insertAt, 0, markdownImage(urlPath, alt));
+	for (;;) {
+		const codeEnd = codeBlocks.find(([first, last]) => first <= at && at <= last)?.[1];
 
-	return lines.join(eol);
+		if (codeEnd === undefined && !lines[at]?.trim()) break;
+
+		at = (codeEnd ?? at) + 1;
+	}
+
+	const added: string[] = [];
+
+	if (at > 0 && lines[at - 1].trim()) {
+		// A blank line that is already there does as the one above the image
+		if (at < lines.length) at++;
+		else added.push("");
+	}
+
+	const indent = listIndent(lines, start, at);
+
+	added.push(...tags.flatMap((tag, i) => i === 0 ? [indent + tag] : ["", indent + tag]));
+
+	// Also ends the last line of the page
+	if (at === lines.length || lines[at].trim()) added.push("");
+
+	return lines.toSpliced(at, 0, ...added).join(detectEol(content));
+}
+
+export function insertAtBodyLine(content: string, urlPath: string, dropLine: number, alt = ""): string {
+	return insertIntoBody(content, [markdownImage(urlPath, alt)], dropLine);
 }
 
 export function insertImageAtLine(content: string, urlPath: string, dropLine: number, alt = "", frontmatterKey = "images"): string {
@@ -105,14 +178,9 @@ export function insertImageAtLine(content: string, urlPath: string, dropLine: nu
 
 /** Inserts several images for a single drop, keeping them in the order given. */
 export function insertImagesAtLine(content: string, urlPaths: string[], dropLine: number, frontmatterKey = "images"): string {
-	const inFrontmatter = isInFrontmatter(content, dropLine);
-
-	return urlPaths.reduce(
-		(result, urlPath, i) => inFrontmatter
-			? insertImage(result, urlPath, "", frontmatterKey)
-			: insertAtBodyLine(result, urlPath, dropLine + i),
-		content,
-	);
+	return isInFrontmatter(content, dropLine)
+		? urlPaths.reduce((result, urlPath) => insertImage(result, urlPath, "", frontmatterKey), content)
+		: insertIntoBody(content, urlPaths.map((urlPath) => markdownImage(urlPath, "")), dropLine);
 }
 
 /**

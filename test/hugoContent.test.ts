@@ -161,19 +161,42 @@ describe("insertAtBodyLine", () => {
 	// 2: Second paragraph.
 	const doc = "First paragraph.\n\nSecond paragraph.";
 
-	it("inserts image at the drop line position", () => {
-		const result = insertAtBodyLine(doc, "/images/photo.png", 1);
-		assert.strictEqual(result, "First paragraph.\n![](/images/photo.png)\n\nSecond paragraph.", `Got: ${JSON.stringify(result)}`);
+	it("gives the image a paragraph of its own, below the one it's dropped on", () => {
+		for (const line of [0, 1]) {
+			assert.strictEqual(insertAtBodyLine(doc, "/a.png", line), "First paragraph.\n\n![](/a.png)\n\nSecond paragraph.");
+		}
+
+		assert.strictEqual(insertAtBodyLine(doc, "/a.png", 2), `${doc}\n\n![](/a.png)\n`);
+		assert.strictEqual(insertAtBodyLine("One.\nTwo.\n", "/a.png", 0), "One.\nTwo.\n\n![](/a.png)\n");
 	});
 
-	it("inserts image at drop line without leading blank line", () => {
-		const result = insertAtBodyLine(doc, "/images/photo.png", 0);
-		assert.strictEqual(result, "![](/images/photo.png)\nFirst paragraph.\n\nSecond paragraph.", `Got: ${JSON.stringify(result)}`);
+	it("uses the blank lines that are already there", () => {
+		for (const line of [0, 1, 2]) {
+			assert.strictEqual(insertAtBodyLine("One.\n\n\nTwo.", "/a.png", line), "One.\n\n![](/a.png)\n\nTwo.");
+		}
+
+		assert.strictEqual(insertAtBodyLine("One.\n\n", "/a.png", 2), "One.\n\n![](/a.png)\n");
+		assert.strictEqual(insertAtBodyLine("---\ntitle: x\n---\n", "/a.png", 3), "---\ntitle: x\n---\n\n![](/a.png)\n");
 	});
 
-	it("inserts image at drop line without trailing blank line", () => {
-		const result = insertAtBodyLine("Line one.\nLine two.", "/images/photo.png", 0);
-		assert.strictEqual(result, "![](/images/photo.png)\nLine one.\nLine two.", `Got: ${JSON.stringify(result)}`);
+	it("stays out of code blocks", () => {
+		const code = "Text:\n```js\na\n\n~~~\nb\n```";
+
+		for (const line of [0, 1, 2, 3, 4, 6]) {
+			assert.strictEqual(insertAtBodyLine(`${code}\n\nTwo.`, "/a.png", line), `${code}\n\n![](/a.png)\n\nTwo.`);
+		}
+
+		assert.strictEqual(insertAtBodyLine("```\na\n\nb", "/a.png", 1), "```\na\n\n![](/a.png)\n\nb");
+	});
+
+	it("keeps a list together", () => {
+		assert.strictEqual(insertAtBodyLine("- a\n- b\n\nTwo.", "/a.png", 0), "- a\n- b\n\n![](/a.png)\n\nTwo.");
+		assert.strictEqual(insertAtBodyLine("1. a\n\n2. b", "/a.png", 0), "1. a\n\n   ![](/a.png)\n\n2. b");
+		assert.strictEqual(insertAtBodyLine("- a\n  - b\n\n    c\n", "/a.png", 1), "- a\n  - b\n\n    ![](/a.png)\n\n    c\n");
+		assert.strictEqual(insertAtBodyLine("-\ta\n\n\tb\n", "/a.png", 0), "-\ta\n\n    ![](/a.png)\n\n\tb\n");
+		assert.strictEqual(insertAtBodyLine("1. a\nb\n\n2. c", "/a.png", 0), "1. a\nb\n\n   ![](/a.png)\n\n2. c");
+		assert.strictEqual(insertAtBodyLine("  - a\n## B\n\n    code", "/a.png", 1), "  - a\n## B\n\n![](/a.png)\n\n    code");
+		assert.strictEqual(insertAtBodyLine("One.\n\n    code\n", "/a.png", 0), "One.\n\n![](/a.png)\n\n    code\n");
 	});
 
 	it("includes alt text in the inserted tag", () => {
@@ -328,7 +351,7 @@ describe("insertImageAtLine — position routing", () => {
 		const result = insertImageAtLine(doc, "/images/b.png", 5);
 		const bodyOnly = result.slice(result.indexOf("\n---\n", 4) + 5);
 		assert.ok(
-			bodyOnly.includes("First.\n![](/images/b.png)\n\nSecond."),
+			bodyOnly.includes("First.\n\n![](/images/b.png)\n\nSecond."),
 			`Expected mid-body insertion, got: ${JSON.stringify(bodyOnly)}`,
 		);
 	});
@@ -452,7 +475,7 @@ describe("insertImageAtLine — frontmatter shapes", () => {
 	it("keeps CRLF line endings", () => {
 		const doc = "---\r\nimages:\r\n  - /a.png\r\n---\r\n\r\nBody.";
 		assert.strictEqual(insertImageAtLine(doc, "/b.png", 1), "---\r\nimages:\r\n  - /a.png\r\n  - /b.png\r\n---\r\n\r\nBody.");
-		assert.strictEqual(insertImageAtLine(doc, "/b.png", 5), "---\r\nimages:\r\n  - /a.png\r\n---\r\n\r\n![](/b.png)\r\nBody.");
+		assert.strictEqual(insertImageAtLine(doc, "/b.png", 5), "---\r\nimages:\r\n  - /a.png\r\n---\r\n\r\nBody.\r\n\r\n![](/b.png)\r\n");
 	});
 
 	it("updates a TOML array", () => {
@@ -475,7 +498,7 @@ describe("insertImageAtLine — frontmatter shapes", () => {
 
 describe("insertImagesAtLine", () => {
 	it("keeps the dropped order in the body", () => {
-		assert.strictEqual(insertImagesAtLine("One.\nTwo.", ["/a.png", "/b.png"], 1), "One.\n![](/a.png)\n![](/b.png)\nTwo.");
+		assert.strictEqual(insertImagesAtLine("One.\nTwo.", ["/a.png", "/b.png"], 1), "One.\nTwo.\n\n![](/a.png)\n\n![](/b.png)\n");
 	});
 
 	it("keeps the dropped order in the frontmatter", () => {

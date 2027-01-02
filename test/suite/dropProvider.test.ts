@@ -77,7 +77,7 @@ suite("Drop provider", () => {
 		const doc = await openPost("One.\nTwo.\n");
 		const source = writeImage(sourceDir, "My Photo.png");
 		await drop(doc, 1, uriList(source));
-		assert.strictEqual(doc.getText(), `One.\n![](/images/${month}/my-photo.png)\nTwo.\n`);
+		assert.strictEqual(doc.getText(), `One.\nTwo.\n\n![](/images/${month}/my-photo.png)\n`);
 		assert.deepStrictEqual(fs.readFileSync(path.join(root, "assets/images", month, "my-photo.png")), PNG);
 		assert.ok(fs.existsSync(source.fsPath), "Source should be kept");
 	});
@@ -91,7 +91,7 @@ suite("Drop provider", () => {
 		const doc = await vscode.workspace.openTextDocument(file);
 		await vscode.window.showTextDocument(doc);
 		await drop(doc, 0, uriList(writeImage(sourceDir, "a.png")));
-		assert.strictEqual(doc.getText(), `![](/images/${month}/a.png)\nOne.\n`);
+		assert.strictEqual(doc.getText(), `One.\n\n![](/images/${month}/a.png)\n`);
 		assert.ok(fs.existsSync(path.join(site, "assets/images", month, "a.png")));
 	});
 
@@ -107,14 +107,14 @@ suite("Drop provider", () => {
 	test("gives images that share a name distinct files, in order", async () => {
 		const doc = await openPost("One.\n");
 		await drop(doc, 0, uriList(writeImage(sourceDir, "x/a.png"), writeImage(sourceDir, "y/a.png")));
-		assert.strictEqual(doc.getText(), `![](/images/${month}/a.png)\n![](/images/${month}/a-1.png)\nOne.\n`);
+		assert.strictEqual(doc.getText(), `One.\n\n![](/images/${month}/a.png)\n\n![](/images/${month}/a-1.png)\n`);
 		assert.ok(fs.existsSync(path.join(root, "assets/images", month, "a-1.png")));
 	});
 
 	test("references an image already in imagesDir instead of duplicating it", async () => {
 		const doc = await openPost("One.\n");
 		await drop(doc, 0, uriList(writeImage(path.join(root, "assets/images/old"), "a.png")));
-		assert.strictEqual(doc.getText(), "![](/images/old/a.png)\nOne.\n");
+		assert.strictEqual(doc.getText(), "One.\n\n![](/images/old/a.png)\n");
 		assert.ok(!fs.existsSync(path.join(root, "assets/images", month)));
 	});
 
@@ -122,7 +122,7 @@ suite("Drop provider", () => {
 		await config().update("usePageBundle", true, vscode.ConfigurationTarget.Workspace);
 		const doc = await openPost("One.\n");
 		await drop(doc, 0, uriList(writeImage(sourceDir, "a.png")));
-		assert.strictEqual(doc.getText(), "![](a.png)\nOne.\n");
+		assert.strictEqual(doc.getText(), "One.\n\n![](a.png)\n");
 		assert.ok(fs.existsSync(path.join(path.dirname(doc.uri.fsPath), "a.png")));
 	});
 
@@ -200,7 +200,7 @@ suite("Drop provider", () => {
 		const imported = vscode.Uri.file(path.join(root, "assets/images", month, "my-photo.png"));
 		assert.deepStrictEqual(await run([imported]), [`/images/${month}/my-photo.png`]);
 		assert.deepStrictEqual(await run([source], 1), [`/images/${month}/my-photo-1.png`]);
-		assert.strictEqual(doc.getText(), `One.\n![](/images/${month}/my-photo-1.png)\nTwo.\n`);
+		assert.strictEqual(doc.getText(), `One.\nTwo.\n\n![](/images/${month}/my-photo-1.png)\n`);
 		assert.strictEqual(await run([vscode.Uri.file("/tmp/notes.txt")]), undefined);
 	});
 
