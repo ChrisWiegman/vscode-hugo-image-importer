@@ -542,7 +542,9 @@ describe("insertImageAtLine — frontmatter shapes", () => {
 		}
 	});
 
-	it("keeps list values that go on further down", () => {
+	it("keeps list values that start or go on further down", () => {
+		const below = "images:\n  -\n\n    # c\n    src: /a.png";
+		assert.strictEqual(add(below), page(`${below}\n  - /b.png`));
 		const text = "images:\n  - |\n    x\n    # foo";
 		assert.strictEqual(add(`${text}\ntitle: x`), page(`${text}\n  - /b.png\ntitle: x`));
 	});

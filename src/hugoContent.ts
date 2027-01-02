@@ -374,7 +374,8 @@ function addToYamlList(block: string[], keyLine: number, end: number, keyIndent:
 
 	for (let i = keyLine + 1; i < end; i++) {
 		const isPlaceholder = block[i].startsWith(`${indent}-`) && /^\s*-\s*(""|'')?\s*$/.test(block[i]);
-		const hasNestedValue = i + 1 < end && leadingWhitespace(block[i + 1]).length > indent.length;
+		const next = block.slice(i + 1, end).find((line) => !isBlankOrComment(line)) ?? "";
+		const hasNestedValue = leadingWhitespace(next).length > indent.length;
 
 		if (isPlaceholder && !hasNestedValue) return block.with(i, entry);
 	}
