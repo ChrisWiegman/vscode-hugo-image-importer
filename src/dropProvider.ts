@@ -145,9 +145,14 @@ async function resolveDestUri(dirUri: vscode.Uri, name: string, reserved: Set<st
 /** Adds the file to the edit and returns its size. */
 async function addImport(edit: vscode.WorkspaceEdit, image: DroppedImage, destUri: vscode.Uri, copy: boolean): Promise<number> {
 	if (!copy && image.uri && (await exists(image.uri))) {
-		edit.renameFile(image.uri, destUri, { overwrite: false });
+		const { type, size } = await vscode.workspace.fs.stat(image.uri);
 
-		return (await vscode.workspace.fs.stat(image.uri)).size;
+		// A moved link could point nowhere, so its contents are copied instead
+		if (!(type & vscode.FileType.SymbolicLink)) {
+			edit.renameFile(image.uri, destUri, { overwrite: false });
+
+			return size;
+		}
 	}
 
 	const contents = image.file

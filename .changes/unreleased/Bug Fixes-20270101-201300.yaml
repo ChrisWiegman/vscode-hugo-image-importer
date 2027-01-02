@@ -1,0 +1,3 @@
+kind: Bug Fixes
+body: Copy what a symbolic link points to instead of moving the link, which could break it
+time: 2027-01-01T20:13:00.000000-06:00

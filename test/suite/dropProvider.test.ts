@@ -242,6 +242,21 @@ suite("Drop provider", () => {
 		assert.ok(fs.existsSync(folder.fsPath));
 	});
 
+	test("copies what a link points to when moving", async function() {
+		if (process.platform === "win32") this.skip();
+
+		await set("copyInsteadOfMove", false);
+		const doc = await openPost("One.\n");
+		writeImage(sourceDir, "real.png");
+		const link = path.join(sourceDir, "link.png");
+		fs.symlinkSync("real.png", link);
+		await drop(doc, 0, uriList(vscode.Uri.file(link)));
+		const imported = path.join(root, "assets/images", month, "link.png");
+		assert.ok(!fs.lstatSync(imported).isSymbolicLink());
+		assert.deepStrictEqual(fs.readFileSync(imported), PNG);
+		assert.ok(fs.existsSync(link));
+	});
+
 	test("shortens a long name to fit a number", async () => {
 		const doc = await openPost("One.\n");
 		const long = writeImage(sourceDir, `${"a".repeat(251)}.png`);

@@ -38,7 +38,7 @@ An image larger than 25 MB is imported with a warning, as some hosts refuse file
 | `hugoImageImporter.organizeByDate` | `true` | When true, images are placed in a `YYYY/MM/` subdirectory beneath `imagesDir`. When false, images are placed directly in `imagesDir`. Ignored when `usePageBundle` is true. |
 | `hugoImageImporter.usePageBundle` | `false` | When true, the image is placed in the same directory as the markdown file (Hugo leaf bundle mode) and referenced with a relative path. The `imagesDir` and `organizeByDate` settings are ignored. |
 | `hugoImageImporter.frontmatterKey` | `images` | The YAML or TOML frontmatter key used for the featured/hero image array. Change to `image`, `cover`, `thumbnail`, etc. to match your theme's schema, or `cover.image` for a field 1 level down. Only used when dropping into the frontmatter. |
-| `hugoImageImporter.copyInsteadOfMove` | `true` | When true (default), the source image is copied and the original is preserved. When false, the image is moved to the destination. |
+| `hugoImageImporter.copyInsteadOfMove` | `true` | When true (default), the source image is copied and the original is preserved. When false, the image is moved to the destination. A symbolic link is always copied. |
 
 ### Image directory options
 
