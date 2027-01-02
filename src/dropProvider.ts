@@ -117,8 +117,8 @@ function existingUrl(image: DroppedImage, document: vscode.TextDocument, imagesR
 
 	const relative = relativeWithin(vscode.Uri.joinPath(document.uri, ".."), image.uri);
 
-	// Only a leaf bundle (index.md) owns the files in its subdirectories
-	const ownsSubdirectories = path.posix.basename(document.uri.path) === "index.md";
+	// Only a leaf bundle (index.md, or index.en.md for a translation) owns the files in its subdirectories
+	const ownsSubdirectories = /^index\.(?:[\w-]+\.)?(?:md|markdown)$/.test(path.posix.basename(document.uri.path));
 
 	return relative && (ownsSubdirectories || !relative.includes("/")) ? urlFromPageBundle(relative) : undefined;
 }

@@ -1,0 +1,3 @@
+kind: Bug Fixes
+body: 'Reference images in the subfolders of translated page bundles, such as those of `index.en.md`'
+time: 2027-01-01T20:14:00.000000-06:00

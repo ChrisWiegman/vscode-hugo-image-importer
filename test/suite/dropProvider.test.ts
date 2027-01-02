@@ -257,6 +257,16 @@ suite("Drop provider", () => {
 		assert.ok(fs.existsSync(link));
 	});
 
+	test("references an image in a subfolder of a translated bundle", async () => {
+		await set("usePageBundle", true);
+		const index = await openPost("One.\n");
+		const file = path.join(path.dirname(index.uri.fsPath), "index.en.md");
+		fs.writeFileSync(file, "One.\n");
+		const doc = await vscode.workspace.openTextDocument(file);
+		await drop(doc, 0, uriList(writeImage(path.dirname(file), "images/a.png")));
+		assert.strictEqual(doc.getText(), "One.\n\n![](images/a.png)\n");
+	});
+
 	test("shortens a long name to fit a number", async () => {
 		const doc = await openPost("One.\n");
 		const long = writeImage(sourceDir, `${"a".repeat(251)}.png`);
