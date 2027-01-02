@@ -499,6 +499,20 @@ describe("insertImageAtLine — frontmatter shapes", () => {
 		assert.strictEqual(insertImageAtLine("\ufeff\n \t---\nimages: []\n---\n", "/b.png", 2), "\ufeff\n \t---\nimages: [\"/b.png\"]\n---\n");
 	});
 
+	it("isn't misled by comments and plain text", () => {
+		for (const text of ["title: Hello # note: [draft", "title: Hello # see: 'tis", "description: foo\n  - \"bar", "x: &a\n  y: b # c: \"", "- a # b: {"]) {
+			assert.strictEqual(add(`${text}\nimages: []`), page(`${text}\nimages: ["/b.png"]`));
+		}
+
+		assert.strictEqual(add("images: []\ntitle: x # a: {"), page("images: [\"/b.png\"]\ntitle: x # a: {"));
+		assert.strictEqual(add("images:\n  - /a.png # was: \"x"), page("images:\n  - /a.png # was: \"x\n  - /b.png"));
+		assert.strictEqual(add("images: [!!str \"/a].png\", &x '/c].png', d&!.png]"), page("images: [!!str \"/a].png\", &x '/c].png', d&!.png, \"/b.png\"]"));
+		assert.strictEqual(
+			insertImageAtLine("+++\nx = [1#c ]\n]\nimages = []\n+++\n", "/b.png", 1),
+			"+++\nx = [1#c ]\n]\nimages = [\"/b.png\"]\n+++\n",
+		);
+	});
+
 	it("keeps array comments that hold brackets", () => {
 		assert.strictEqual(add("images: [] # e.g. [hero, thumb]"), page("images: [\"/b.png\"] # e.g. [hero, thumb]"));
 		assert.strictEqual(add("images: [\"/a] #1.png\", '/it''s].png', /it's.png] # c]"), page("images: [\"/a] #1.png\", '/it''s].png', /it's.png, \"/b.png\"] # c]"));
@@ -506,6 +520,31 @@ describe("insertImageAtLine — frontmatter shapes", () => {
 		assert.strictEqual(insertImageAtLine(open, "/b.png", 1), `${open}\n\n![](/b.png)\n`);
 		const nestedArray = "+++\nimages = [[\"/a.png\"],[\"x\"]\n]\n+++\nBody.";
 		assert.strictEqual(insertImageAtLine(nestedArray, "/b.png", 1), `${nestedArray}\n\n![](/b.png)\n`);
+	});
+
+	it("leaves text that looks like the key alone", () => {
+		const before = [
+			"description = \"\"\"\nAdd\nimages = []\nto \\\"\"\" it\"\"\"",
+			"description = '''\nimages = []\n[x]'''",
+			"m = [\n  [\"a\", \"]\"], # ]\n]",
+			"\"a = b\" = \"\"\"\nimages = []\"\"\"",
+		];
+
+		for (const text of before) {
+			assert.strictEqual(
+				insertImageAtLine(`+++\n${text}\nimages = []\n+++\n`, "/b.png", 1),
+				`+++\n${text}\nimages = ["/b.png"]\n+++\n`,
+			);
+		}
+
+		for (const text of ["description: \"a\nimages:\nb\"", "description: 'a\nimages:\nit''s'", "x: {\nimages: [],\n}", "x: |\n  y: \"\n\n  z"]) {
+			assert.strictEqual(add(`${text}\nimages: []`), page(`${text}\nimages: ["/b.png"]`));
+		}
+	});
+
+	it("keeps list values that go on further down", () => {
+		const text = "images:\n  - |\n    x\n    # foo";
+		assert.strictEqual(add(`${text}\ntitle: x`), page(`${text}\n  - /b.png\ntitle: x`));
 	});
 
 	it("keeps CRLF line endings", () => {

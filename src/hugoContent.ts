@@ -266,28 +266,72 @@ export function insertImage(content: string, urlPath: string, alt = "", frontmat
 function addToFrontmatter(format: Frontmatter["format"], block: string[], urlPath: string, key: string): string[] | undefined {
 	const keys = key.split(".");
 
-	if (format === "yaml") return addToYaml(block, urlPath, keys);
+	if (format === "yaml") {
+		const inside = findYamlContinuations(block);
+
+		return inside && addToYaml(block, inside, urlPath, keys);
+	}
 
 	if (format === "toml") return addToToml(block, urlPath, keys);
 
 	return undefined;
 }
 
-function addToYaml(block: string[], urlPath: string, keys: string[], start = 0, end = block.length, indent = ""): string[] | undefined {
+/** Marks the lines that continue a value from a line above, whose text could look like a key. Undefined when a value isn't closed. */
+function findYamlContinuations(block: string[]): boolean[] | undefined {
+	const inside = block.map(() => false);
+
+	for (let i = 0; i < block.length; i++) {
+		const match = block[i].match(/^(\s*(?:-\s+)*)((?:"(?:\\.|[^"\\])*"|'(?:''|[^'])*'|[^\s"'#[{](?:(?!\s#|:\s).)*?)\s*:(?:\s+|$))?(?:[&!]\S*(?:\s+|$))*(.*)$/);
+
+		// Without a key or dash there's no new value
+		if (!match || (!match[2] && !match[1].trim()) || isBlankOrComment(match[3])) continue;
+
+		const [, start, key, value] = match;
+		const column = key ? start.length : start.lastIndexOf("-");
+		let last = i;
+
+		if (/^["'[{]/.test(value)) {
+			const text = [value, ...block.slice(i + 1)].join("\n");
+			const end = endOfValue(text, "yaml");
+
+			if (end === undefined) return undefined;
+
+			last = i + countLineBreaks(text.slice(0, end));
+		} else {
+			const isBlock = /^[|>]/.test(value);
+
+			// Any deeper line is more of the same text
+			for (let j = i + 1; j < block.length && (!block[j].trim() || leadingWhitespace(block[j]).length > column); j++) {
+				if (!isBlock && /^\s*#/.test(block[j])) break;
+
+				// Blank lines at the end only count with "+"
+				if (block[j].trim() || /^[|>]\d?\+/.test(value)) last = j;
+			}
+		}
+
+		inside.fill(true, i + 1, last + 1);
+		i = last;
+	}
+
+	return inside;
+}
+
+function addToYaml(block: string[], inside: boolean[], urlPath: string, keys: string[], start = 0, end = block.length, indent = ""): string[] | undefined {
 	const prefix = `${indent}${keys[0]}:`;
-	const keyLine = block.findIndex((line, i) => i >= start && i < end && line.startsWith(prefix) && /^(\s|$)/.test(line.slice(prefix.length)));
+	const keyLine = block.findIndex((line, i) => i >= start && i < end && !inside[i] && line.startsWith(prefix) && /^(\s|$)/.test(line.slice(prefix.length)));
 
 	if (keyLine === -1) return undefined;
 
 	const value = block[keyLine].slice(prefix.length);
-	const valueEnd = endOfYamlValue(block, keyLine, end, indent);
+	const valueEnd = endOfYamlValue(block, inside, keyLine, end, indent);
 
 	if (keys.length > 1) {
 		const child = block.slice(keyLine + 1, valueEnd).find((line) => !isBlankOrComment(line));
 		const childIndent = child === undefined ? "" : leadingWhitespace(child);
 
 		return isBlankOrComment(value) && childIndent.length > indent.length
-			? addToYaml(block, urlPath, keys.slice(1), keyLine + 1, valueEnd, childIndent)
+			? addToYaml(block, inside, urlPath, keys.slice(1), keyLine + 1, valueEnd, childIndent)
 			: undefined;
 	}
 
@@ -304,14 +348,14 @@ function addToYaml(block: string[], urlPath: string, keys: string[], start = 0, 
 }
 
 /** The value runs until the next key at the same level. List items may legally sit at the column of their key. */
-function endOfYamlValue(block: string[], keyLine: number, limit: number, indent: string): number {
+function endOfYamlValue(block: string[], inside: boolean[], keyLine: number, limit: number, indent: string): number {
 	const belongs = (line: string): boolean => leadingWhitespace(line).length > indent.length || (line.startsWith(indent) && /^-(\s|$)/.test(line.slice(indent.length)));
 	let end = keyLine + 1;
 
-	while (end < limit && (isBlankOrComment(block[end]) || belongs(block[end]))) end++;
+	while (end < limit && (inside[end] || isBlankOrComment(block[end]) || belongs(block[end]))) end++;
 
 	// Leave trailing blank lines and comments with whatever follows them
-	while (end > keyLine + 1 && isBlankOrComment(block[end - 1])) end--;
+	while (end > keyLine + 1 && !inside[end - 1] && isBlankOrComment(block[end - 1])) end--;
 
 	return end;
 }
@@ -343,7 +387,11 @@ function addToToml(block: string[], urlPath: string, keys: string[]): string[] |
 	const plain = (name: string): string => name.replace(/\s/g, "");
 	let table = "";
 
-	for (const [i, line] of block.entries()) {
+	for (let i = 0; i < block.length; i++) {
+		const line = block[i];
+
+		if (isBlankOrComment(line)) continue;
+
 		if (/^\s*\[/.test(line)) {
 			// Keys below a list of tables, or a table with an unusual name, can't be the one
 			const name = line.match(/^\s*\[\s*([\w-]+(?:\s*\.\s*[\w-]+)*)\s*\]\s*(?:#.*)?$/)?.[1];
@@ -352,13 +400,26 @@ function addToToml(block: string[], urlPath: string, keys: string[]): string[] |
 			continue;
 		}
 
-		const match = line.match(/^(\s*([\w-]+(?:\s*\.\s*[\w-]+)*)\s*=)(.*)$/);
+		const match = line.match(/^(\s*((?:[\w-]+|"(?:\\.|[^"\\])*"|'[^']*')(?:\s*\.\s*(?:[\w-]+|"(?:\\.|[^"\\])*"|'[^']*'))*)\s*=)(.*)$/);
 
-		if (!match || table + plain(match[2]) !== wanted) continue;
+		if (!match) return undefined;
 
-		const updated = addToInlineValue(match[3], urlPath, "toml");
+		if (table + plain(match[2]) === wanted) {
+			const updated = addToInlineValue(match[3], urlPath, "toml");
 
-		return updated === undefined ? undefined : block.with(i, `${match[1]}${updated}`);
+			return updated === undefined ? undefined : block.with(i, `${match[1]}${updated}`);
+		}
+
+		// The lines of a longer value could look like a key or table
+		const text = [match[3].trim(), ...block.slice(i + 1)].join("\n");
+
+		if (/^["'[{]/.test(text)) {
+			const end = endOfValue(text, "toml");
+
+			if (end === undefined) return undefined;
+
+			i += countLineBreaks(text.slice(0, end));
+		}
 	}
 
 	return undefined;
