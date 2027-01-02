@@ -152,6 +152,7 @@ suite("Drop provider", () => {
 	test("undo reverts the document and the imported file", async () => {
 		const doc = await openPost("One.\n");
 		await drop(doc, 0, uriList(writeImage(sourceDir, "a.png")));
+		await vscode.commands.executeCommand("workbench.action.focusActiveEditorGroup");
 		await vscode.commands.executeCommand("undo");
 		assert.strictEqual(doc.getText(), "One.\n");
 		assert.ok(!fs.existsSync(path.join(root, "assets/images", month, "a.png")));

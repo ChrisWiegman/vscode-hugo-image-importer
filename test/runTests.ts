@@ -15,13 +15,14 @@ async function main(): Promise<void> {
 
 	// VS Code's built-in AI chat extension emits a url.parse() deprecation warning
 	// in the extension host; it is not needed for these tests, so turn it off.
+	// Undo deletes imported files, which shouldn't fill the trash of whoever runs the tests.
 	const userDataDir = path.resolve(extensionDevelopmentPath, ".vscode-test/user-data");
 	const settingsDir = path.join(userDataDir, "User");
 
 	fs.mkdirSync(settingsDir, { recursive: true });
 	fs.writeFileSync(
 		path.join(settingsDir, "settings.json"),
-		JSON.stringify({ "chat.disableAIFeatures": true }, null, "\t"),
+		JSON.stringify({ "chat.disableAIFeatures": true, "files.enableTrash": false }, null, "\t"),
 	);
 
 	// The drop provider only acts inside a workspace that looks like a Hugo site
