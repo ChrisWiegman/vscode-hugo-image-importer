@@ -102,14 +102,14 @@
 	},
 	"overrides": {
 		"diff": "^10.0.1",
-		"glob": "^15.0.16",
-		"minimatch": "^11.0.28",
-		"serialize-javascript": "^7.1.6",
+		"glob": "^15.0.21",
+		"minimatch": "^11.0.33",
+		"serialize-javascript": "^7.1.7",
 		"uuid": "^14.0.3",
-		"@azure/msal-node": "^7.2.5"
+		"@azure/msal-node": "^7.2.6"
 	},
 	"devDependencies": {
-		"@stylistic/eslint-plugin": "^6.1.1",
+		"@stylistic/eslint-plugin": "^6.1.2",
 		"@types/mocha": "^10.0.10",
 		"@types/node": "^26.6.12",
 		"@types/vscode": "^1.150.0",
@@ -120,6 +120,6 @@
 		"eslint": "^10.17.0",
 		"mocha": "^12.0.3",
 		"typescript": "npm:@typescript/typescript6@^6.0.2",
-		"typescript-eslint": "^8.77.0"
+		"typescript-eslint": "^8.79.0"
 	}
 }
