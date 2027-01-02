@@ -83,6 +83,19 @@ async function getDroppedImages(dataTransfer: vscode.DataTransfer, scheme: strin
 	return [...seen.values()];
 }
 
+/** Leaves out folders with a name like an image. A missing file stays, so that importing it gives an error. */
+async function withoutFolders(images: DroppedImage[]): Promise<DroppedImage[]> {
+	const keep = await Promise.all(images.map(async ({ uri }) => {
+		try {
+			return !uri || !((await vscode.workspace.fs.stat(uri)).type & vscode.FileType.Directory);
+		} catch {
+			return true;
+		}
+	}));
+
+	return images.filter((_, i) => keep[i]);
+}
+
 /** Path of `target` relative to `dir`, or undefined when it is not inside it. */
 function relativeWithin(dir: vscode.Uri, target: vscode.Uri): string | undefined {
 	if (dir.scheme !== target.scheme || dir.authority !== target.authority) return undefined;
@@ -263,9 +276,9 @@ export function importImages(page: vscode.Uri, uris: vscode.Uri[], line?: number
 
 async function importNow(page: vscode.Uri, uris: vscode.Uri[], line?: number): Promise<string[] | undefined> {
 	const site = await siteOf(page);
-	const images = uris
+	const images = await withoutFolders(uris
 		.filter((uri) => isSupportedImageExtension(path.posix.extname(uri.path)))
-		.map((uri) => ({ uri, name: path.posix.basename(uri.path) }));
+		.map((uri) => ({ uri, name: path.posix.basename(uri.path) })));
 
 	if (!site || images.length === 0) return undefined;
 
@@ -292,7 +305,7 @@ export class HugoImageDropProvider implements vscode.DocumentDropEditProvider {
 
 		if (!site) return undefined;
 
-		const images = await getDroppedImages(dataTransfer, document.uri.scheme);
+		const images = await withoutFolders(await getDroppedImages(dataTransfer, document.uri.scheme));
 
 		if (images.length === 0 || token.isCancellationRequested) return undefined;
 

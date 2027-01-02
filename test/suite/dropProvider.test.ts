@@ -233,6 +233,15 @@ suite("Drop provider", () => {
 		assert.strictEqual(doc.getText(), `One.\n\n![](${url})\n`);
 	});
 
+	test("ignores a folder with a name like an image", async () => {
+		await set("copyInsteadOfMove", false);
+		const doc = await openPost("One.\n");
+		const folder = vscode.Uri.file(path.dirname(writeImage(sourceDir, "Shots.png/a.png").fsPath));
+		assert.strictEqual(await provide(doc, 0, uriList(folder)), undefined);
+		assert.strictEqual(await runImport(doc.uri, [folder], 0), undefined);
+		assert.ok(fs.existsSync(folder.fsPath));
+	});
+
 	test("shortens a long name to fit a number", async () => {
 		const doc = await openPost("One.\n");
 		const long = writeImage(sourceDir, `${"a".repeat(251)}.png`);
