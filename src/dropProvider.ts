@@ -240,11 +240,22 @@ function addReferences(edit: vscode.WorkspaceEdit, document: vscode.TextDocument
 	addContentChange(edit, document, insertImagesAtLine(document.getText(), urls, line, key));
 }
 
+let lastImport: Promise<unknown> = Promise.resolve();
+
 /**
  * Imports images for a page and returns the paths the page can use. Other extensions call this through
  * the `hugoImageImporter.import` command. The page only changes when a line is given.
  */
-export async function importImages(page: vscode.Uri, uris: vscode.Uri[], line?: number): Promise<string[] | undefined> {
+export function importImages(page: vscode.Uri, uris: vscode.Uri[], line?: number): Promise<string[] | undefined> {
+	// One at a time, as 2 imports would otherwise pick the same free name
+	const result = lastImport.then(() => importNow(page, uris, line));
+
+	lastImport = result.catch(() => undefined);
+
+	return result;
+}
+
+async function importNow(page: vscode.Uri, uris: vscode.Uri[], line?: number): Promise<string[] | undefined> {
 	const site = await siteOf(page);
 	const images = uris
 		.filter((uri) => isSupportedImageExtension(path.posix.extname(uri.path)))

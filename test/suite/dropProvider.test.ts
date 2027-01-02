@@ -29,6 +29,7 @@ suite("Drop provider", () => {
 		fs.rmSync(path.join(root, "content"), { recursive: true, force: true });
 	});
 
+	const set = (key: string, value: unknown) => config().update(key, value, vscode.ConfigurationTarget.Workspace);
 	const runImport = (page: vscode.Uri, ...args: unknown[]) => vscode.commands.executeCommand<string[] | undefined>("hugoImageImporter.import", page, ...args);
 
 	function writeImage(dir: string, name: string): vscode.Uri {
@@ -204,6 +205,23 @@ suite("Drop provider", () => {
 		assert.deepStrictEqual(await run([source], 1), [`/images/${month}/my-photo-1.png`]);
 		assert.strictEqual(doc.getText(), `One.\nTwo.\n\n![](/images/${month}/my-photo-1.png)\n`);
 		assert.strictEqual(await run([vscode.Uri.file("/tmp/notes.txt")]), undefined);
+	});
+
+	test("keeps imports that overlap apart, also after one fails", async () => {
+		await set("copyInsteadOfMove", false);
+		const doc = await openPost("One.\n");
+		const first = writeImage(sourceDir, "x/a.png");
+		const second = writeImage(sourceDir, "y/a.png");
+		fs.writeFileSync(second.fsPath, "second");
+		const [failed, ...urls] = await Promise.allSettled([
+			runImport(doc.uri, [vscode.Uri.file(path.join(sourceDir, "missing.png"))]),
+			runImport(doc.uri, [first]),
+			runImport(doc.uri, [second]),
+		]);
+		assert.strictEqual(failed.status, "rejected");
+		assert.deepStrictEqual(urls.map((url) => url.status === "fulfilled" && url.value), [[`/images/${month}/a.png`], [`/images/${month}/a-1.png`]]);
+		assert.deepStrictEqual(fs.readFileSync(path.join(root, "assets/images", month, "a.png")), PNG);
+		assert.strictEqual(fs.readFileSync(path.join(root, "assets/images", month, "a-1.png"), "utf8"), "second");
 	});
 
 	test("shortens a long name to fit a number", async () => {
