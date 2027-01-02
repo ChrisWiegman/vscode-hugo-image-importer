@@ -206,10 +206,12 @@ async function addImages(edit: vscode.WorkspaceEdit, document: vscode.TextDocume
 	const reserved = new Set<string>();
 	const tooLarge: string[] = [];
 	const urls: string[] = [];
+	const done = new Map<string, string>();
 	let imported = 0;
 
 	for (const image of images) {
-		const existing = existingUrl(image, document, imagesRoot, imagesDir);
+		const source = image.uri && vscode.Uri.joinPath(image.uri, ".").toString();
+		const existing = (source && done.get(source)) ?? existingUrl(image, document, imagesRoot, imagesDir);
 
 		if (existing) {
 			urls.push(existing);
@@ -222,7 +224,11 @@ async function addImages(edit: vscode.WorkspaceEdit, document: vscode.TextDocume
 
 		if (await addImport(edit, image, dest.uri, copy) > MAX_IMAGE_SIZE) tooLarge.push(dest.name);
 
-		urls.push(imagesRoot ? urlFromImagesDir(imagesDir, dest.name, subpath) : urlFromPageBundle(dest.name));
+		const url = imagesRoot ? urlFromImagesDir(imagesDir, dest.name, subpath) : urlFromPageBundle(dest.name);
+
+		urls.push(url);
+
+		if (source) done.set(source, url);
 	}
 
 	if (tooLarge.length > 0) {
@@ -237,7 +243,7 @@ async function addImages(edit: vscode.WorkspaceEdit, document: vscode.TextDocume
 function addReferences(edit: vscode.WorkspaceEdit, document: vscode.TextDocument, urls: string[], line: number): void {
 	const key = vscode.workspace.getConfiguration("hugoImageImporter", document.uri).get<string>("frontmatterKey", "images");
 
-	addContentChange(edit, document, insertImagesAtLine(document.getText(), urls, line, key));
+	addContentChange(edit, document, insertImagesAtLine(document.getText(), [...new Set(urls)], line, key));
 }
 
 let lastImport: Promise<unknown> = Promise.resolve();

@@ -224,6 +224,15 @@ suite("Drop provider", () => {
 		assert.strictEqual(fs.readFileSync(path.join(root, "assets/images", month, "a-1.png"), "utf8"), "second");
 	});
 
+	test("moves an image given twice once", async () => {
+		await set("copyInsteadOfMove", false);
+		const doc = await openPost("One.\n");
+		const a = writeImage(sourceDir, "a.png");
+		const url = `/images/${month}/a.png`;
+		assert.deepStrictEqual(await runImport(doc.uri, [a, a], 0), [url, url]);
+		assert.strictEqual(doc.getText(), `One.\n\n![](${url})\n`);
+	});
+
 	test("shortens a long name to fit a number", async () => {
 		const doc = await openPost("One.\n");
 		const long = writeImage(sourceDir, `${"a".repeat(251)}.png`);
