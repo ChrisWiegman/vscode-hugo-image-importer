@@ -20,7 +20,8 @@ export function sanitizeFilename(name: string): string {
 		.replace(/\s+/g, "-")
 		.replace(/[^a-z0-9._-]/g, "")
 		.replace(/-+/g, "-")
-		.replace(/^-|-$/g, "");
+		// Hugo leaves files that start with a dot out of page bundles
+		.replace(/^[.-]+|-$/g, "");
 
 	return `${sanitized || "image"}${ext.toLowerCase()}`;
 }

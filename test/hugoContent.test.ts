@@ -72,6 +72,12 @@ describe("sanitizeFilename", () => {
 	it("spells out letters without a base letter", () => {
 		assert.strictEqual(sanitizeFilename("Ærø Straße Łódź.png"), "aero-strasse-lodz.png");
 	});
+
+	it("never gives a hidden file", () => {
+		assert.strictEqual(sanitizeFilename(".hidden.png"), "hidden.png");
+		assert.strictEqual(sanitizeFilename("..png"), "image.png");
+		assert.strictEqual(sanitizeFilename(".-.png"), "image.png");
+	});
 });
 
 describe("urlFromImagesDir", () => {
