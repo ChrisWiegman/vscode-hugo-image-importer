@@ -20,12 +20,13 @@ suite("Drop provider", () => {
 	});
 
 	teardown(async () => {
-		for (const key of ["usePageBundle", "copyInsteadOfMove", "imagesDir", "frontmatterKey"]) {
+		for (const key of ["usePageBundle", "copyInsteadOfMove", "imagesDir", "organizeByDate", "frontmatterKey"]) {
 			await config().update(key, undefined, vscode.ConfigurationTarget.Workspace);
 		}
 		await vscode.commands.executeCommand("workbench.action.closeAllEditors");
 		fs.rmSync(sourceDir, { recursive: true, force: true });
 		fs.rmSync(path.join(root, "assets"), { recursive: true, force: true });
+		fs.rmSync(path.join(root, "static"), { recursive: true, force: true });
 		fs.rmSync(path.join(root, "content"), { recursive: true, force: true });
 	});
 
@@ -207,12 +208,6 @@ suite("Drop provider", () => {
 		assert.strictEqual(await run([vscode.Uri.file("/tmp/notes.txt")]), undefined);
 	});
 
-	test("refuses settings that aren't text", async () => {
-		await set("imagesDir", 5);
-		const doc = await openPost("One.\n");
-		await assert.rejects(Promise.resolve(runImport(doc.uri, [writeImage(sourceDir, "a.png")])), /must be text/);
-	});
-
 	test("keeps imports that overlap apart, also after one fails", async () => {
 		await set("copyInsteadOfMove", false);
 		const doc = await openPost("One.\n");
@@ -278,6 +273,28 @@ suite("Drop provider", () => {
 		const long = writeImage(sourceDir, `${"a".repeat(251)}.png`);
 		await runImport(doc.uri, [long]);
 		assert.deepStrictEqual(await runImport(doc.uri, [long]), [`/images/${month}/${"a".repeat(249)}-1.png`]);
+	});
+
+	test("resolves imagesDir to a directory within the site", async () => {
+		await set("organizeByDate", false);
+		const doc = await openPost("One.\n");
+		const source = writeImage(sourceDir, "a.png");
+
+		for (const [dir, folder, url] of [
+			["assets/../static/img", "static/img", "/img/a.png"],
+			[" /assets/images/ ", "assets/images", "/images/a.png"],
+			["//assets//images", "assets/images", "/images/a-1.png"],
+			[path.join(root, "assets/inside"), "assets/inside", "/inside/a.png"],
+		]) {
+			await set("imagesDir", dir);
+			assert.deepStrictEqual(await runImport(doc.uri, [source]), [url], dir);
+			assert.ok(fs.existsSync(path.join(root, folder, "a.png")), dir);
+		}
+
+		for (const [dir, message] of [[sourceDir, /within the site/], [5, /must be text/]] as const) {
+			await set("imagesDir", dir);
+			await assert.rejects(Promise.resolve(runImport(doc.uri, [source])), message);
+		}
 	});
 
 	test("ignores files that are not images", async () => {

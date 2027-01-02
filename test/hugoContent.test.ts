@@ -117,7 +117,7 @@ describe("urlFromImagesDir", () => {
 	});
 
 	it("tolerates stray slashes, ./ and backslashes", () => {
-		for (const dir of ["assets/images/", "/assets/images", "./assets/images", "assets\\images"]) {
+		for (const dir of ["assets/images/", "/assets/images", "./assets/images", "assets\\images", "static/../assets/images", " assets/images"]) {
 			assert.strictEqual(urlFromImagesDir(dir, "photo.png"), "/images/photo.png", dir);
 		}
 	});

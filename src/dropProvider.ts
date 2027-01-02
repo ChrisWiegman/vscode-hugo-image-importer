@@ -203,22 +203,39 @@ function textSetting(page: vscode.Uri, name: string, fallback: string): string {
 	return value;
 }
 
+/** The imagesDir setting as a path from the root of the site. */
+async function getImagesDir(page: vscode.Uri, site: vscode.Uri): Promise<string> {
+	const setting = path.posix.normalize(textSetting(page, "imagesDir", "assets/images").trim().replace(/\\/g, "/"))
+		.replace(/^[A-Z]:/, (drive) => drive.toLowerCase());
+	const isAbsolute = /^(\/|[a-z]:)/i.test(setting);
+	const fromSite = isAbsolute ? relativeWithin(site, site.with({ path: vscode.Uri.file(setting).path })) : undefined;
+	const dir = fromSite ?? setting;
+	const top = dir.split("/")[1];
+
+	// "/assets/images" is fine, but "/Users/me/images" is a folder elsewhere on the computer
+	const isElsewhere = fromSite === undefined && isAbsolute && (!dir.startsWith("/")
+		|| (top && !(await exists(vscode.Uri.joinPath(site, top))) && (await exists(site.with({ path: `/${top}` })))));
+
+	if (isElsewhere || !relativeWithin(site, vscode.Uri.joinPath(site, dir))) {
+		throw new Error("imagesDir setting must be a directory within the site");
+	}
+
+	return dir;
+}
+
 /** Adds the images to the edit, without writing anything yet, and returns their paths for the page and how many are new. */
 async function addImages(edit: vscode.WorkspaceEdit, document: vscode.TextDocument, images: DroppedImage[], siteRoot: vscode.Uri): Promise<{ urls: string[]; imported: number }> {
 	const config = vscode.workspace.getConfiguration("hugoImageImporter", document.uri);
-	const imagesDir = textSetting(document.uri, "imagesDir", "assets/images").replace(/\\/g, "/");
 	const copy = config.get<boolean>("copyInsteadOfMove", true);
 
+	let imagesDir = "";
 	let imagesRoot: vscode.Uri | undefined;
 	let destDir = vscode.Uri.joinPath(document.uri, "..");
 	let subpath: string | undefined;
 
 	if (!config.get<boolean>("usePageBundle", false)) {
+		imagesDir = await getImagesDir(document.uri, siteRoot);
 		imagesRoot = vscode.Uri.joinPath(siteRoot, imagesDir);
-
-		if (!relativeWithin(siteRoot, imagesRoot)) {
-			throw new Error("imagesDir setting must be a directory within the site");
-		}
 
 		if (config.get<boolean>("organizeByDate", true)) {
 			const now = new Date();

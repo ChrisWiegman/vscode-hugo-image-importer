@@ -27,7 +27,7 @@ export function sanitizeFilename(name: string): string {
 }
 
 export function urlFromImagesDir(imagesDir: string, filename: string, subpath?: string): string {
-	const segments = imagesDir.split(/[\\/]+/).filter((segment) => segment && segment !== ".");
+	const segments = path.posix.normalize(imagesDir.trim().replace(/\\/g, "/")).split("/").filter((segment) => segment && segment !== ".");
 
 	if (segments[0] === "assets" || segments[0] === "static") segments.shift();
 
