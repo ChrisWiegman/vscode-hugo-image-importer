@@ -207,6 +207,12 @@ suite("Drop provider", () => {
 		assert.strictEqual(await run([vscode.Uri.file("/tmp/notes.txt")]), undefined);
 	});
 
+	test("refuses settings that aren't text", async () => {
+		await set("imagesDir", 5);
+		const doc = await openPost("One.\n");
+		await assert.rejects(Promise.resolve(runImport(doc.uri, [writeImage(sourceDir, "a.png")])), /must be text/);
+	});
+
 	test("keeps imports that overlap apart, also after one fails", async () => {
 		await set("copyInsteadOfMove", false);
 		const doc = await openPost("One.\n");

@@ -195,10 +195,18 @@ export async function siteOf(page: vscode.Uri): Promise<vscode.Uri | undefined> 
 	return folder && findSite(page, folder.uri);
 }
 
+function textSetting(page: vscode.Uri, name: string, fallback: string): string {
+	const value: unknown = vscode.workspace.getConfiguration("hugoImageImporter", page).get(name, fallback);
+
+	if (typeof value !== "string") throw new Error(`${name} setting must be text`);
+
+	return value;
+}
+
 /** Adds the images to the edit, without writing anything yet, and returns their paths for the page and how many are new. */
 async function addImages(edit: vscode.WorkspaceEdit, document: vscode.TextDocument, images: DroppedImage[], siteRoot: vscode.Uri): Promise<{ urls: string[]; imported: number }> {
 	const config = vscode.workspace.getConfiguration("hugoImageImporter", document.uri);
-	const imagesDir = config.get<string>("imagesDir", "assets/images").replace(/\\/g, "/");
+	const imagesDir = textSetting(document.uri, "imagesDir", "assets/images").replace(/\\/g, "/");
 	const copy = config.get<boolean>("copyInsteadOfMove", true);
 
 	let imagesRoot: vscode.Uri | undefined;
@@ -259,7 +267,7 @@ async function addImages(edit: vscode.WorkspaceEdit, document: vscode.TextDocume
 }
 
 function addReferences(edit: vscode.WorkspaceEdit, document: vscode.TextDocument, urls: string[], line: number): void {
-	const key = vscode.workspace.getConfiguration("hugoImageImporter", document.uri).get<string>("frontmatterKey", "images");
+	const key = textSetting(document.uri, "frontmatterKey", "images");
 
 	addContentChange(edit, document, insertImagesAtLine(document.getText(), [...new Set(urls)], line, key));
 }
