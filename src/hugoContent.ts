@@ -292,7 +292,7 @@ function addToYaml(block: string[], urlPath: string, keys: string[], start = 0, 
 	}
 
 	if (!isBlankOrComment(value)) {
-		const updated = addToInlineValue(value, urlPath);
+		const updated = addToInlineValue(value, urlPath, "yaml");
 
 		return updated === undefined ? undefined : block.with(keyLine, `${prefix}${updated}`);
 	}
@@ -356,7 +356,7 @@ function addToToml(block: string[], urlPath: string, keys: string[]): string[] |
 
 		if (!match || table + plain(match[2]) !== wanted) continue;
 
-		const updated = addToInlineValue(match[3], urlPath);
+		const updated = addToInlineValue(match[3], urlPath, "toml");
 
 		return updated === undefined ? undefined : block.with(i, `${match[1]}${updated}`);
 	}
@@ -365,17 +365,21 @@ function addToToml(block: string[], urlPath: string, keys: string[]): string[] |
 }
 
 /** Handles `[...]` arrays and empty strings on one line, which YAML and TOML write the same way. */
-function addToInlineValue(value: string, urlPath: string): string | undefined {
+function addToInlineValue(value: string, urlPath: string, format: Frontmatter["format"]): string | undefined {
 	const quoted = JSON.stringify(urlPath);
-	const array = value.match(/^\s*\[(.*)\](\s*(?:#[^\]]*)?)$/);
+	const text = value.trimStart();
 
-	if (array) {
-		const existing = array[1].trim().replace(/\s*,$/, "");
+	if (text.startsWith("[")) {
+		const end = endOfValue(text, format);
 
-		return ` [${existing ? `${existing}, ` : ""}${quoted}]${array[2]}`;
+		if (end === undefined || !isBlankOrComment(text.slice(end))) return undefined;
+
+		const existing = text.slice(1, end - 1).trim().replace(/\s*,$/, "");
+
+		return ` [${existing ? `${existing}, ` : ""}${quoted}]${text.slice(end)}`;
 	}
 
-	const empty = value.match(/^\s*(?:""|'')(\s*(?:#.*)?)$/);
+	const empty = text.match(/^(?:""|'')(\s*(?:#.*)?)$/);
 
 	return empty ? ` ${quoted}${empty[1]}` : undefined;
 }

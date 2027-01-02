@@ -499,6 +499,15 @@ describe("insertImageAtLine — frontmatter shapes", () => {
 		assert.strictEqual(insertImageAtLine("\ufeff\n \t---\nimages: []\n---\n", "/b.png", 2), "\ufeff\n \t---\nimages: [\"/b.png\"]\n---\n");
 	});
 
+	it("keeps array comments that hold brackets", () => {
+		assert.strictEqual(add("images: [] # e.g. [hero, thumb]"), page("images: [\"/b.png\"] # e.g. [hero, thumb]"));
+		assert.strictEqual(add("images: [\"/a] #1.png\", '/it''s].png', /it's.png] # c]"), page("images: [\"/a] #1.png\", '/it''s].png', /it's.png, \"/b.png\"] # c]"));
+		const open = "+++\nimages = [ # list [x]\n\"/a.png\"]\n+++\nBody.";
+		assert.strictEqual(insertImageAtLine(open, "/b.png", 1), `${open}\n\n![](/b.png)\n`);
+		const nestedArray = "+++\nimages = [[\"/a.png\"],[\"x\"]\n]\n+++\nBody.";
+		assert.strictEqual(insertImageAtLine(nestedArray, "/b.png", 1), `${nestedArray}\n\n![](/b.png)\n`);
+	});
+
 	it("keeps CRLF line endings", () => {
 		const doc = "---\r\nimages:\r\n  - /a.png\r\n---\r\n\r\nBody.";
 		assert.strictEqual(insertImageAtLine(doc, "/b.png", 1), "---\r\nimages:\r\n  - /a.png\r\n  - /b.png\r\n---\r\n\r\nBody.");
