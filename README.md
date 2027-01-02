@@ -28,6 +28,8 @@ The workspace must contain a Hugo configuration file (`hugo` or `config`, as `.t
 
 You can also place the cursor and run **Hugo Image Importer: Import Images from This Computer…** from the Command Palette, which does the same without dragging.
 
+Filenames are changed to lowercase, without accents, spaces or symbols, so `My Café.png` becomes `my-cafe.png`. When the name is taken, a number is added, as in `my-cafe-1.png`.
+
 An image larger than 25 MB is imported with a warning, as some hosts refuse files of that size.
 
 ## Configuration
@@ -46,7 +48,7 @@ An image larger than 25 MB is imported with a warning, as some hosts refuse file
 
 **`static/images` or `static/img`** — images are copied verbatim to the output without processing. The `static/` prefix is stripped the same way, so `static/img/2025/05/photo.jpg` is referenced as `/img/2025/05/photo.jpg`.
 
-**Page bundles (`usePageBundle: true`)** — images are placed next to the markdown file. This works best when the content file is a leaf bundle (`content/posts/my-post/index.md`). The image is referenced by its filename only (e.g., `photo.jpg` / `![](photo.jpg)`), which Hugo resolves as a page resource.
+**Page bundles (`usePageBundle: true`)** — images are placed next to the markdown file. The content file must be a leaf bundle (`content/posts/my-post/index.md`) for the image to show. Beside a plain page such as `content/posts/my-post.md` it only shows when the site uses `uglyURLs`, as the page is otherwise published in a folder of its own. The image is referenced by its filename only (e.g., `photo.jpg` / `![](photo.jpg)`), which Hugo resolves as a page resource.
 
 ## How image placement works
 
@@ -65,9 +67,9 @@ images:
 ---
 ```
 
-If the frontmatter has no `images:` key, the image falls through to a `![]()` tag at the end of the body instead.
+If the frontmatter has no `images:` key, the image falls through to a `![]()` tag at the end of the body instead. An empty string (`images: ""`) is replaced by the URL.
 
-Inline arrays (`images: ["/a.png"]`) work in both YAML and TOML. The image also falls through to the body when the key already holds a single value (`image: /a.png`), a nested map or a TOML array spanning several lines, and for JSON frontmatter, so existing frontmatter is never overwritten.
+Inline arrays (`images: ["/a.png"]`) work in both YAML and TOML. The image also falls through to the body when the key already holds a single value (`image: /a.png`), a nested map or an array spanning several lines in brackets, and for JSON frontmatter, so existing frontmatter is never overwritten.
 
 With `frontmatterKey` set to a field inside another, such as `cover.image`, an empty one is filled in:
 
@@ -109,7 +111,7 @@ The page is only changed when you give a line, counting from 0, which works like
 
 ## The difference with `hugo-pick-image`
 
-[hugo-tools](https://github.com/ChrisWiegman/hugo-tools) has a command that does nearly the same from a terminal. It moves the original and stops when the name is taken. This extension copies the image and picks a free name, such as `photo-1.png`, unless you turn `copyInsteadOfMove` off.
+[hugo-tools](https://github.com/ChrisWiegman/hugo-tools) has a command that does nearly the same from a terminal. It moves the original and stops when the name is taken. This extension copies the image, unless you turn `copyInsteadOfMove` off, and picks a free name, such as `photo-1.png`.
 
 ## License
 
