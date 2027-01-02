@@ -1,3 +1,0 @@
-kind: Bug Fixes
-body: Fix frontmatter breaking when a list item has its value below a blank line or comment
-time: 2027-01-01T20:08:00.000000-06:00

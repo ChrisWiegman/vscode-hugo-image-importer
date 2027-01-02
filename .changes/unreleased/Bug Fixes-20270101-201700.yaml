@@ -1,3 +1,0 @@
-kind: Bug Fixes
-body: 'Find the right site when a page bundle holds a file such as `config.yaml` or `hugo.toml`'
-time: 2027-01-01T20:17:00.000000-06:00
