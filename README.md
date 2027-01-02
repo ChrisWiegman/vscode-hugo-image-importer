@@ -13,7 +13,7 @@ This is an independent project. It isn't affiliated with or endorsed by the [Hug
 
 ## Requirements
 
-The workspace must contain a Hugo configuration file (`hugo` or `config`, as `.toml`, `.yaml`, `.yml` or `.json`) at the root of the site or under `config/_default/`. The site can be a subfolder of your workspace. The extension is a no-op outside Hugo sites.
+The workspace must contain a Hugo configuration file (`hugo` or `config`, as `.toml`, `.yaml`, `.yml` or `.json`) at the root of the site or under `config/_default/`. The site can be a subfolder of your workspace, and sample configuration files among your content are ignored. The extension is a no-op outside Hugo sites.
 
 ## Supported formats
 

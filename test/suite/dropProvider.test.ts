@@ -3,7 +3,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
-import { HugoImageDropProvider } from "../../src/dropProvider";
+import { HugoImageDropProvider, siteOf } from "../../src/dropProvider";
 
 const PNG = Buffer.from("not really a png");
 
@@ -294,6 +294,28 @@ suite("Drop provider", () => {
 		for (const [dir, message] of [[sourceDir, /within the site/], [5, /must be text/]] as const) {
 			await set("imagesDir", dir);
 			await assert.rejects(Promise.resolve(runImport(doc.uri, [source])), message);
+		}
+	});
+
+	test("picks the site that holds the page as content", async () => {
+		const base = path.join(root, "assets/sites");
+
+		for (const [i, [configs, page, site]] of ([
+			[["hugo.toml", "content/p/hugo.toml"], "content/p/index.md", ""],
+			[["config.toml", "content/config.yaml", "content/p/config.json"], "content/p/index.md", ""],
+			[["hugo.toml", "content/nested/config.toml"], "content/nested/content/a.md", "content/nested"],
+			[["config.json", "content/blog/config.toml"], "content/blog/content/p/index.md", "content/blog"],
+			[["hugo.toml", "posts/p/config.yaml"], "posts/p/index.md", ""],
+			[["hugo.toml", "themes/x/exampleSite/config.toml"], "themes/x/exampleSite/content/a.md", "themes/x/exampleSite"],
+		] as Array<[string[], string, string]>).entries()) {
+			const outer = path.join(base, String(i));
+
+			for (const config of configs) {
+				fs.mkdirSync(path.dirname(path.join(outer, config)), { recursive: true });
+				fs.writeFileSync(path.join(outer, config), "");
+			}
+
+			assert.strictEqual((await siteOf(vscode.Uri.file(path.join(outer, page))))?.path, vscode.Uri.file(path.join(outer, site)).path, page);
 		}
 	});
 

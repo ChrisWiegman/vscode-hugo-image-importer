@@ -8,8 +8,10 @@ const MAX_IMAGE_SIZE = 25 * 1024 * 1024;
 /** What most file systems allow. */
 const MAX_NAME_LENGTH = 255;
 
-const HUGO_CONFIG_FILES = ["hugo", "config", "config/_default/hugo", "config/_default/config"]
-	.flatMap((name) => ["toml", "yaml", "yml", "json"].map((ext) => `${name}.${ext}`));
+const withExtensions = (names: string[]): string[] => names.flatMap((name) => ["toml", "yaml", "yml", "json"].map((ext) => `${name}.${ext}`));
+const HUGO_CONFIG_FILES = withExtensions(["hugo", "config/_default/hugo", "config/_default/config"]);
+/** Other tools use these names too. */
+const COMMON_CONFIG_FILES = withExtensions(["config"]);
 
 export const DROP_EDIT_KIND = vscode.DocumentDropOrPasteEditKind.Empty.append("hugo", "image");
 
@@ -23,21 +25,32 @@ async function exists(uri: vscode.Uri): Promise<boolean> {
 	}
 }
 
-async function isHugoSite(uri: vscode.Uri): Promise<boolean> {
-	const found = await Promise.all(HUGO_CONFIG_FILES.map((cfg) => exists(vscode.Uri.joinPath(uri, cfg))));
+async function hasAny(dir: vscode.Uri, files: string[]): Promise<boolean> {
+	const found = await Promise.all(files.map((file) => exists(vscode.Uri.joinPath(dir, file))));
 
 	return found.includes(true);
 }
 
 /** The site the page belongs to, which can be in a subfolder of the workspace. */
 async function findSite(document: vscode.Uri, workspace: vscode.Uri): Promise<vscode.Uri | undefined> {
-	for (let dir = vscode.Uri.joinPath(document, ".."); relativeWithin(workspace, dir) !== undefined; dir = vscode.Uri.joinPath(dir, "..")) {
-		if (await isHugoSite(dir)) return dir;
+	let named: vscode.Uri | undefined;
+	let common: vscode.Uri | undefined;
 
-		if (dir.path === workspace.path || dir.path === "/") return undefined;
+	for (let dir = vscode.Uri.joinPath(document, ".."); relativeWithin(workspace, dir) !== undefined; dir = vscode.Uri.joinPath(dir, "..")) {
+		const isNamed = await hasAny(dir, HUGO_CONFIG_FILES);
+
+		if (isNamed || (await hasAny(dir, COMMON_CONFIG_FILES))) {
+			// A config file nearer to the page can be just a file the page is about
+			if (relativeWithin(dir, document)?.startsWith("content/")) return dir;
+
+			if (isNamed) named ??= dir;
+			else common ??= dir;
+		}
+
+		if (dir.path === workspace.path || dir.path === "/") break;
 	}
 
-	return undefined;
+	return named ?? common;
 }
 
 interface DroppedImage {
