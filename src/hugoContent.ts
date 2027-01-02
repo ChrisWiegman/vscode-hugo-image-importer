@@ -6,6 +6,9 @@ export function isSupportedImageExtension(ext: string): boolean {
 	return IMAGE_EXTENSIONS.includes(ext.toLowerCase());
 }
 
+/** Letters that don't split into a base letter and a mark. */
+const LETTERS: Record<string, string> = { "ß": "ss", "æ": "ae", "œ": "oe", "ø": "o", "ł": "l", "đ": "d", "ð": "d", "þ": "th", "ı": "i" };
+
 export function sanitizeFilename(name: string): string {
 	const ext = path.extname(name);
 	const base = path.basename(name, ext);
@@ -13,6 +16,7 @@ export function sanitizeFilename(name: string): string {
 		// Split accented letters into letter + mark so "é" becomes "e" rather than vanishing
 		.normalize("NFKD")
 		.toLowerCase()
+		.replace(/[ßæœøłđðþı]/g, (letter) => LETTERS[letter])
 		.replace(/\s+/g, "-")
 		.replace(/[^a-z0-9._-]/g, "")
 		.replace(/-+/g, "-")

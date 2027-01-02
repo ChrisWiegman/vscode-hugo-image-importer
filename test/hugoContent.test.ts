@@ -68,6 +68,10 @@ describe("sanitizeFilename", () => {
 	it("reduces accented letters to their base letter", () => {
 		assert.strictEqual(sanitizeFilename("Caf\u00e9 Zoe\u0308.png"), "cafe-zoe.png");
 	});
+
+	it("spells out letters without a base letter", () => {
+		assert.strictEqual(sanitizeFilename("Ærø Straße Łódź.png"), "aero-strasse-lodz.png");
+	});
 });
 
 describe("urlFromImagesDir", () => {
